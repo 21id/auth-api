@@ -1,18 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ t("sign_in") }} {{ client.name }}{% endblock %}
+{% block screen_class %} consent-screen{% endblock %}
 {% block content %}
 <form id="consent-form" method="post" action="/auth/consent" class="consent" data-slide-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="consent_challenge" value="{{ challenge }}">
 
-
-  {% if login %}
-  <div class="chip">
-    <span class="avatar" aria-hidden="true">{{ login[:1] | upper }}</span>
-    <span class="chip-login">{{ login }}</span>
-  </div>
-  <button type="submit" name="action" value="cancel" formnovalidate class="link">{{ t("not_you") }}</button>
-  {% endif %}
+  {% if login %}<p class="consent-account">{{ t("signed_in_as", login=login) }}</p>{% endif %}
 
   <h1 class="title">{{ t("sign_in") }} <span class="accent">{{ client.name }}</span></h1>
   {% if tier == "unverified" %}
@@ -25,7 +19,7 @@
 
   <section class="box">
     <h2><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="5"/><path d="M2 23c0-6 4.5-9 10-9s10 3 10 9z"/></svg>{{ t("group_account") }}</h2>
-    <p>{% for scope in locked %}{{ t("scope_" ~ scope) }}{{ ", " if not loop.last }}{% endfor %}</p>
+    {% if locked %}<p>{% for scope in locked %}{{ t("scope_" ~ scope) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
     {% if optional %}<hr><strong>{{ t("optional") }}</strong>{% endif %}
     {% for scope in optional %}
     <label><input type="checkbox" name="scope" value="{{ scope }}"> {{ t("scope_" ~ scope) }}</label>
@@ -41,9 +35,8 @@
   <div class="slide" data-slide>
     <span class="slide-fill" aria-hidden="true"></span>
     <span class="slide-label" aria-hidden="true">{{ t("slide") }} <b>{{ login }}</b></span>
-    <span class="slide-done" aria-hidden="true">{{ t("authorizing") }}</span>
     <button type="submit" name="action" value="accept" class="knob" aria-label="{{ t('authorize_as', login=login) }}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3 21 12 7 21Z"/></svg>
     </button>
   </div>
   <button type="submit" name="action" value="cancel" formnovalidate class="danger">{{ t("cancel") }}</button>

@@ -43,33 +43,35 @@
     const slide = form.querySelector("[data-slide]");
     const knob = slide.querySelector(".knob");
     const fill = slide.querySelector(".slide-fill");
-    // Pointer users must drag the knob to the end; a tap does nothing.
-    // Keyboard / screen-reader activation (click with detail 0) submits directly.
     let startX = null;
     let x = 0;
+    let dragged = false;
     const max = () => slide.clientWidth - knob.offsetWidth - 10;
     const place = (v) => {
       x = Math.min(Math.max(v, 0), max());
       knob.style.left = `${5 + x}px`;
-      fill.style.width = `${56 + x}px`;
+      fill.style.width = `${knob.offsetWidth + x}px`;
     };
     knob.addEventListener("click", (e) => {
-      if (e.detail !== 0) e.preventDefault();
+      if (dragged && e.detail !== 0) e.preventDefault();
     });
     knob.addEventListener("pointerdown", (e) => {
-      if (slide.classList.contains("done")) return;
+      if (!e.isPrimary || e.button !== 0 || slide.classList.contains("done")) return;
+      dragged = false;
       startX = e.clientX - x;
       knob.setPointerCapture(e.pointerId);
       slide.classList.add("dragging");
     });
     knob.addEventListener("pointermove", (e) => {
-      if (startX !== null) place(e.clientX - startX);
+      if (!e.isPrimary || startX === null) return;
+      if (Math.abs(e.clientX - startX) > 4) dragged = true;
+      place(e.clientX - startX);
     });
-    const release = () => {
-      if (startX === null) return;
+    const release = (e) => {
+      if (!e.isPrimary || startX === null) return;
       startX = null;
       slide.classList.remove("dragging");
-      if (x >= max() - 4) {
+      if (e.type === "pointerup" && dragged && x >= max() - 4) {
         slide.classList.add("done");
         setTimeout(() => form.requestSubmit(knob), 250);
       } else {

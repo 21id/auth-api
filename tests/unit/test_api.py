@@ -90,3 +90,49 @@ async def test_consent_cancel_redirects_with_access_denied(
     )
     assert response.status_code == 303
     assert "access_denied" in response.headers["location"]
+
+
+async def test_embed_assets_are_served_at_public_auth_path(client: AsyncClient) -> None:
+    script = await client.get("/auth/static/button.js")
+    assert script.status_code == 200
+    assert "javascript" in script.headers["content-type"]
+    assert "https://auth.21id.uz" in script.text
+    stylesheet = await client.get("/auth/static/button.css")
+    assert stylesheet.status_code == 200
+    assert stylesheet.headers["content-type"].startswith("text/css")
+
+
+async def test_consent_explains_grant_duration(client: AsyncClient, world: World) -> None:
+    world.hydra.scopes = ("openid", "profile")
+    once = await client.get("/auth/consent", params={"consent_challenge": "cc"})
+    assert "Access is limited to this sign-in." in once.text
+    assert 'value="offline_access"' not in once.text
+
+    world.hydra.scopes = ("openid", "profile", "offline_access")
+    ongoing = await client.get("/auth/consent", params={"consent_challenge": "cc"})
+    assert 'name="scope" value="offline_access">' in ongoing.text
+    assert "Allow ongoing access" in ongoing.text
+
+
+async def test_auth_home_guides_visitors_without_challenge(client: AsyncClient) -> None:
+    home = await client.get("/auth")
+    assert home.status_code == 200
+    assert "https://21id.github.io/auth-api/" in home.text
+
+
+async def test_consent_audits_coarse_device(client: AsyncClient, world: World) -> None:
+    page = await client.get("/auth/consent", params={"consent_challenge": "cc"})
+    result = await client.post(
+        "/auth/consent",
+        data={
+            "consent_challenge": "cc",
+            "action": "accept",
+            "csrf_token": csrf_of(page.text),
+        },
+        headers={"User-Agent": "Mozilla/5.0 (Linux; Android 15) Chrome/131.0"},
+    )
+    assert result.status_code == 303
+    event, fields = world.audit.events[-1]
+    assert event == "consent.granted"
+    assert fields["device_hint"] == "Chrome on Android"
+    assert fields["client_id"] == world.hydra.client.id

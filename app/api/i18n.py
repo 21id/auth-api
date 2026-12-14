@@ -6,6 +6,8 @@ DEFAULT = "en"
 SUPPORTED = ("en", "ru", "uz")
 
 EN: dict[str, str] = {
+    "auth_home_prompt": "Start from the application you want to sign in to.",
+    "developer_docs": "Developer documentation",
     "once": "Access is limited to this sign-in. The app cannot renew its token.",
     "ongoing": "Allow ongoing access only if you want the app to renew access while you are away. Otherwise access is limited to this sign-in.",
     "scope_offline_access": "Allow ongoing access",
@@ -93,6 +95,8 @@ EN: dict[str, str] = {
 }
 
 RU: dict[str, str] = {
+    "auth_home_prompt": "Начните вход в приложении, которым хотите воспользоваться.",
+    "developer_docs": "Документация для разработчиков",
     "once": "Доступ только для этого входа. Приложение не сможет продлить токен.",
     "ongoing": "Если разрешить постоянный доступ, приложение сможет продлевать его без вашего участия. Иначе доступ действует только для этого входа.",
     "scope_offline_access": "Разрешить постоянный доступ",
@@ -179,6 +183,8 @@ RU: dict[str, str] = {
 }
 
 UZ: dict[str, str] = {
+    "auth_home_prompt": "Kirmoqchi bo‘lgan ilovangizdan boshlang.",
+    "developer_docs": "Dasturchilar uchun hujjatlar",
     "once": "Faqat shu kirish uchun. Ilova tokenni yangilay olmaydi.",
     "ongoing": "Doimiy ruxsat bilan ilova sizsiz ham tokenni yangilashi mumkin. Aks holda ruxsat faqat shu kirish uchun amal qiladi.",
     "scope_offline_access": "Doimiy ruxsat berish",
@@ -269,13 +275,13 @@ CATALOGS: Mapping[str, Mapping[str, str]] = {"en": EN, "ru": RU, "uz": UZ}
 
 def pick_language(query: str | None, cookie: str | None, accept_language: str | None) -> str:
     """?lang, then cookie, then Accept-Language, then English."""
-    for candidate in (query, cookie):
-        if candidate in SUPPORTED:
-            return str(candidate)
-    for part in (accept_language or "").split(","):
-        code = part.split(";")[0].strip().lower()[:2]
-        if code in SUPPORTED:
-            return code
+    browser_languages = (
+        part.split(";", 1)[0].strip().lower()[:2] for part in (accept_language or "").split(",")
+    )
+    for candidate in (query, cookie, *browser_languages):
+        for supported in SUPPORTED:
+            if candidate == supported:
+                return supported
     return DEFAULT
 
 

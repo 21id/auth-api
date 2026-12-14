@@ -123,7 +123,7 @@ async def submit_code(
 ) -> Response:
     attempt = await services.login.submit_code(attempt_id, binding, code)
     suffix = "?wrong=1" if attempt.is_open else ""
-    return redirect(f"/auth/login/attempt/{attempt_id}{suffix}")
+    return redirect(f"/auth/login/attempt/{attempt.id}{suffix}")
 
 
 @router.post("/attempt/{attempt_id}/fallback", dependencies=[Depends(require_csrf)])

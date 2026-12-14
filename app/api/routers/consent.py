@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Form, Request, Response
 
 from app.api.deps import ServicesDep
+from app.api.ua import device_hint
 from app.api.web import language, redirect, render, require_csrf, settings_of
 from app.application.consent import ConsentPrompt
 
@@ -22,7 +23,9 @@ def _complaint_url(request: Request, client_id: str) -> str:
 
 @router.get("")
 async def consent_page(request: Request, consent_challenge: str, services: ServicesDep) -> Response:
-    result = await services.consent.begin(consent_challenge)
+    result = await services.consent.begin(
+        consent_challenge, device_hint=device_hint(request.headers.get("user-agent"))
+    )
     if not isinstance(result, ConsentPrompt):
         return redirect(result.url)
     client = result.consent.client
@@ -42,6 +45,7 @@ async def consent_page(request: Request, consent_challenge: str, services: Servi
 
 @router.post("", dependencies=[Depends(require_csrf)])
 async def consent_submit(
+    request: Request,
     services: ServicesDep,
     consent_challenge: Annotated[str, Form()],
     action: Annotated[Literal["accept", "cancel"], Form()],
@@ -49,4 +53,10 @@ async def consent_submit(
 ) -> Response:
     if action == "cancel":
         return redirect(await services.consent.reject(consent_challenge))
-    return redirect(await services.consent.accept(consent_challenge, scope or []))
+    return redirect(
+        await services.consent.accept(
+            consent_challenge,
+            scope or [],
+            device_hint=device_hint(request.headers.get("user-agent")),
+        )
+    )

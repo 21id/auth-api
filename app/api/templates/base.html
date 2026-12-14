@@ -11,7 +11,7 @@
   <script src="/auth/static/app.js" defer></script>
 </head>
 <body>
-  <main class="screen">
+  <main class="screen{% block screen_class %}{% endblock %}">
     <p class="logo" aria-label="{{ t('brand') }}">21ID</p>
     {% block content %}{% endblock %}
   </main>

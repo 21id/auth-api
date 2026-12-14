@@ -47,11 +47,15 @@ class ConsentService:
         self._remember = remember
         self._remember_for = remember_for
 
-    async def begin(self, challenge: str) -> ConsentPrompt | ConsentRedirect:
+    async def begin(
+        self, challenge: str, *, device_hint: str = ""
+    ) -> ConsentPrompt | ConsentRedirect:
         consent = await self._hydra.get_consent(challenge)
         if consent.skip and "offline_access" in consent.requested_scope:
             return ConsentRedirect(
-                await self._grant(consent, list(consent.requested_scope), skipped=True)
+                await self._grant(
+                    consent, list(consent.requested_scope), skipped=True, device_hint=device_hint
+                )
             )
         user = await self._users.get_by_id(consent.subject)
         known = [s for s in consent.requested_scope if s in CATALOG]
@@ -63,11 +67,11 @@ class ConsentService:
             login=user.login if user else "",
         )
 
-    async def accept(self, challenge: str, selected: list[str]) -> str:
+    async def accept(self, challenge: str, selected: list[str], *, device_hint: str = "") -> str:
         # Re-read from Hydra: the form is never trusted for what was requested.
         consent = await self._hydra.get_consent(challenge)
         granted = self._claims.grantable(consent.requested_scope, selected)
-        return await self._grant(consent, granted, skipped=False)
+        return await self._grant(consent, granted, skipped=False, device_hint=device_hint)
 
     async def reject(self, challenge: str) -> str:
         url = await self._hydra.reject_consent(
@@ -76,7 +80,9 @@ class ConsentService:
         await self._audit.record("consent.rejected")
         return url
 
-    async def _grant(self, consent: ConsentChallenge, scopes: list[str], *, skipped: bool) -> str:
+    async def _grant(
+        self, consent: ConsentChallenge, scopes: list[str], *, skipped: bool, device_hint: str
+    ) -> str:
         user = await self._users.get_by_id(consent.subject)
         if user is None:
             kind = "user"
@@ -98,5 +104,6 @@ class ConsentService:
             client_id=consent.client.id,
             scopes=granted,
             skipped=skipped,
+            device_hint=device_hint,
         )
         return url

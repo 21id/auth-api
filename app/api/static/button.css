@@ -1,0 +1,31 @@
+.id21-sign-in {
+  appearance: none;
+  background: #18181b;
+  border: 1px solid #52525b;
+  border-radius: .75rem;
+  color: #fff;
+  cursor: pointer;
+  font: 650 1rem/1.25 system-ui, sans-serif;
+  min-height: 44px;
+  padding: .75rem 1.125rem;
+}
+
+.id21-sign-in:hover:not(:disabled) {
+  background: #27272a;
+}
+
+.id21-sign-in:focus-visible {
+  outline: 3px solid #3b82e6;
+  outline-offset: 3px;
+}
+
+.id21-sign-in:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+.id21-sign-in-status:not(:empty) {
+  display: block;
+  margin-top: .5rem;
+  font: .875rem/1.4 system-ui, sans-serif;
+}

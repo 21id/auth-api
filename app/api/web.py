@@ -53,18 +53,19 @@ def language(request: Request) -> str:
 def render(request: Request, name: str, *, status_code: int = 200, **context: object) -> Response:
     settings = settings_of(request)
     lang = language(request)
-    existing = request.cookies.get(CSRF_COOKIE)
-    csrf_cookie = (
-        existing if existing and valid_csrf_cookie(existing) else secrets.token_urlsafe(32)
-    )
+    csrf_cookie = request.cookies.get(CSRF_COOKIE)
+    new_cookie = None
+    if csrf_cookie is None or not valid_csrf_cookie(csrf_cookie):
+        new_cookie = secrets.token_urlsafe(32)
+        csrf_cookie = new_cookie
     context.update(
         lang=lang,
         t=lambda key, **values: translate(lang, key, **values),
         csrf_token=csrf_token(settings, csrf_cookie),
     )
     response = templates.TemplateResponse(request, name, context, status_code=status_code)
-    if request.cookies.get(CSRF_COOKIE) != csrf_cookie:
-        set_cookie(response, settings, CSRF_COOKIE, csrf_cookie)
+    if new_cookie is not None:
+        set_cookie(response, settings, CSRF_COOKIE, new_cookie)
     if "lang" in request.query_params and lang != request.cookies.get(LANG_COOKIE):
         set_cookie(response, settings, LANG_COOKIE, lang, max_age=31_536_000)
     return response

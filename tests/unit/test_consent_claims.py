@@ -66,3 +66,28 @@ async def test_consent_skip_redirects_without_prompt(world: World) -> None:
     result = await world.consent.begin("cc")
     assert hasattr(result, "url")
     assert world.hydra.calls[-1][0] == "accept_consent"
+
+
+async def test_one_time_consent_ignores_hydra_skip(world: World) -> None:
+    world.hydra.skip = True
+    world.hydra.scopes = ("openid", "profile")
+    assert isinstance(await world.consent.begin("cc"), ConsentPrompt)
+
+
+async def test_ongoing_access_requires_requested_scope_and_student_opt_in(world: World) -> None:
+    world.hydra.scopes = ("openid", "profile")
+    await world.consent.accept("cc", ["offline_access"])
+    assert world.hydra.calls[-1][1]["grant_scope"] == ["openid", "profile"]
+
+    world.hydra.scopes = ("openid", "profile", "offline_access")
+    await world.consent.accept("cc", [])
+    one_time = world.hydra.calls[-1][1]
+    assert one_time["grant_scope"] == ["openid", "profile"]
+    assert one_time["remember"] is False
+    assert one_time["remember_for"] == 0
+
+    await world.consent.accept("cc", ["offline_access"])
+    ongoing = world.hydra.calls[-1][1]
+    assert ongoing["grant_scope"] == ["openid", "profile", "offline_access"]
+    assert ongoing["remember"] is True
+    assert ongoing["remember_for"] == world.settings.remember_consent_seconds

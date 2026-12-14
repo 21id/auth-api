@@ -181,3 +181,4 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, Any]], retention_seconds: i
     await attempts.create_index("created_at", expireAfterSeconds=retention_seconds)
     await attempts.create_index("login_challenge")
     await db["audit"].create_index("at")
+    await db["audit"].create_index([("event", 1), ("user_id", 1), ("client_id", 1), ("at", -1)])

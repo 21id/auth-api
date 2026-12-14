@@ -15,7 +15,7 @@ from redis.asyncio import Redis
 from app.api.deps import Services
 from app.api.problems import register_problem_handlers
 from app.api.routers import attempts, consent, device, health, login, logout
-from app.api.web import BASE
+from app.api.web import BASE, render
 from app.application.claims import ClaimsService
 from app.application.consent import ConsentService
 from app.application.device import DeviceService
@@ -188,6 +188,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         )
         return response
+
+    @app.get("/auth", include_in_schema=False)
+    async def auth_home(request: Request) -> Response:
+        return render(request, "auth_home.html")
 
     register_problem_handlers(app)
     app.mount("/auth/static", StaticFiles(directory=BASE / "static"), name="static")

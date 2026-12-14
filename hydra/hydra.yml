@@ -2,6 +2,14 @@
 serve:
   public:
     port: 4444
+    cors:
+      enabled: true
+      # A nonempty global list enables per-client allowed_cors_origins without a wildcard.
+      allowed_origins: [http://127.0.0.1:9999]
+      allowed_methods: [GET, POST]
+      allowed_headers: [Authorization, Content-Type]
+      allow_credentials: false
+      options_passthrough: true
   admin:
     port: 4445
 
