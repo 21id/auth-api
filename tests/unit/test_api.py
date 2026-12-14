@@ -96,7 +96,9 @@ async def test_embed_assets_are_served_at_public_auth_path(client: AsyncClient) 
     script = await client.get("/auth/static/button.js")
     assert script.status_code == 200
     assert "javascript" in script.headers["content-type"]
-    assert "https://auth.21id.uz" in script.text
+    issuer = re.search(r'const issuer = "([^"]+)";', script.text)
+    assert issuer
+    assert issuer.group(1) == "https://auth.21id.uz"
     stylesheet = await client.get("/auth/static/button.css")
     assert stylesheet.status_code == 200
     assert stylesheet.headers["content-type"].startswith("text/css")
