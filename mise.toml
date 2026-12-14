@@ -1,0 +1,43 @@
+[tools]
+python = "3.14"
+uv = "0.12.5"
+
+[env]
+_.file = { path = ".env", redact = true }
+
+[tasks.setup]
+description = "Install dependencies"
+run = "uv sync --all-extras"
+
+[tasks.stack]
+description = "Start Hydra, Mongo, Redis and the app (docker compose)"
+run = "docker compose up -d --build --wait"
+
+[tasks.dev]
+description = "Run the API with reload (needs `mise run stack` for Hydra/Mongo/Redis)"
+run = "uv run uvicorn app.main:app --reload"
+
+[tasks.fmt]
+description = "Format and autofix"
+run = ["uv run ruff format .", "uv run ruff check --fix ."]
+
+[tasks.check]
+description = "Lint, format check, type check, OpenAPI drift"
+run = [
+  "uv run ruff check .",
+  "uv run ruff format --check .",
+  "uv run ty check",
+  "uv run python -m scripts.export_openapi --check",
+]
+
+[tasks.test]
+description = "Run tests (in-memory fakes; no external services)"
+run = "uv run pytest"
+
+[tasks.export-openapi]
+description = "Regenerate openapi.json"
+run = "uv run python -m scripts.export_openapi"
+
+[tasks.build]
+description = "Build the container image"
+run = "docker build -t 21id-auth-api:dev ."

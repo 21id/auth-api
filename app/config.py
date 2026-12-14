@@ -1,0 +1,115 @@
+from functools import lru_cache
+from typing import Literal, Self
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.domain.policy import FlowPolicy, RateLimits
+from app.domain.signing import MIN_SECRET_BYTES
+
+_DEV_SECRET = "dev-only-secret-change-me-0123456789abcdef"  # noqa: S105
+_DEV_SESSION_SECRET = "dev-only-session-secret-change-me-0123456789ab"  # noqa: S105
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "21id-auth-api"
+    app_version: str = "0.1.0"
+    environment: Literal["local", "test", "staging", "production"] = "local"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    # None = on only in local/test.
+    docs_enabled: bool | None = None
+
+    # Bot-owned Mongo: `user` is read-only here; auth-api owns `auth_attempt` and `audit`.
+    mongo_uri: str = "mongodb://127.0.0.1:27017"
+    mongo_db_name: str = "21id"
+    attempt_retention_seconds: int = Field(default=86_400, ge=60)
+
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    # Shared with the bot (docs/contracts/bot-auth-channel.md). >= 32 bytes.
+    auth_channel_secret: SecretStr = SecretStr(_DEV_SECRET)
+    requests_stream: str = "21id:auth:requests"
+    results_stream: str = "21id:auth:results"
+    results_group: str = "auth-api"
+    results_consumer: str = "auth-api-1"
+
+    hydra_admin_url: str = "http://127.0.0.1:4445"
+    hydra_timeout_seconds: float = Field(default=5.0, gt=0)
+
+    # Signs CSRF tokens and OTP hashes. Independent from the channel secret.
+    session_secret: SecretStr = SecretStr(_DEV_SESSION_SECRET)
+    remember_login: bool = False
+    remember_login_seconds: int = Field(default=0, ge=0)
+    remember_consent_seconds: int = Field(default=2_592_000, ge=0)
+    complaint_url: str = ""
+
+    push_ttl_seconds: int = Field(default=120, ge=30)
+    otp_ttl_seconds: int = Field(default=300, ge=60)
+    otp_max_tries: int = Field(default=5, ge=1)
+    max_attempts_per_challenge: int = Field(default=3, ge=1)
+
+    # Throttles (Redis). Per user: one open attempt, N starts per window, cool-down after "not me".
+    limit_ip_starts: int = Field(default=30, ge=1)
+    limit_ip_window_seconds: int = Field(default=600, ge=1)
+    limit_user_starts: int = Field(default=5, ge=1)
+    limit_user_window_seconds: int = Field(default=600, ge=1)
+    not_me_cooldown_seconds: int = Field(default=900, ge=1)
+    not_me_cooldown_max_seconds: int = Field(default=86_400, ge=1)
+    otp_failure_budget: int = Field(default=10, ge=1)
+    otp_failure_window_seconds: int = Field(default=3600, ge=1)
+
+    @property
+    def docs_visible(self) -> bool:
+        if self.docs_enabled is None:
+            return self.environment in {"local", "test"}
+        return self.docs_enabled
+
+    @property
+    def rate_limits(self) -> RateLimits:
+        return RateLimits(
+            ip_starts=self.limit_ip_starts,
+            ip_window_seconds=self.limit_ip_window_seconds,
+            user_starts=self.limit_user_starts,
+            user_window_seconds=self.limit_user_window_seconds,
+            not_me_cooldown_seconds=self.not_me_cooldown_seconds,
+            not_me_cooldown_max_seconds=self.not_me_cooldown_max_seconds,
+            otp_failure_budget=self.otp_failure_budget,
+            otp_failure_window_seconds=self.otp_failure_window_seconds,
+        )
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.environment in {"staging", "production"}
+
+    @property
+    def flow_policy(self) -> FlowPolicy:
+        return FlowPolicy(
+            push_ttl_seconds=self.push_ttl_seconds,
+            otp_ttl_seconds=self.otp_ttl_seconds,
+            otp_max_tries=self.otp_max_tries,
+            max_attempts_per_challenge=self.max_attempts_per_challenge,
+        )
+
+    @model_validator(mode="after")
+    def _check_secrets(self) -> Self:
+        for name in ("auth_channel_secret", "session_secret"):
+            value = getattr(self, name).get_secret_value()
+            if len(value.encode()) < MIN_SECRET_BYTES:
+                msg = f"{name} must be at least {MIN_SECRET_BYTES} bytes"
+                raise ValueError(msg)
+            if self.environment in {"staging", "production"} and value in {
+                _DEV_SECRET,
+                _DEV_SESSION_SECRET,
+            }:
+                msg = f"{name} must be set explicitly in {self.environment}"
+                raise ValueError(msg)
+        if self.auth_channel_secret.get_secret_value() == self.session_secret.get_secret_value():
+            msg = "auth_channel_secret and session_secret must differ"
+            raise ValueError(msg)
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

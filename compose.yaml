@@ -1,0 +1,89 @@
+name: 21id-auth-api
+
+# Local development stack. Databases listen on 127.0.0.1 only; secrets here are dev-only.
+services:
+  hydra-db:
+    image: postgres:18-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
+    environment:
+      POSTGRES_USER: hydra
+      POSTGRES_PASSWORD: hydra-dev-only
+      POSTGRES_DB: hydra
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - hydra-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hydra -d hydra"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  hydra-migrate:
+    image: oryd/hydra:v26.2.0@sha256:ff67c7fb5f95074fa53374d41151713554960504b340cd3f95b09e65deaea2a9
+    command: ["migrate", "sql", "up", "-e", "--yes"]
+    environment:
+      DSN: postgres://hydra:hydra-dev-only@hydra-db:5432/hydra?sslmode=disable
+    depends_on:
+      hydra-db:
+        condition: service_healthy
+
+  hydra:
+    image: oryd/hydra:v26.2.0@sha256:ff67c7fb5f95074fa53374d41151713554960504b340cd3f95b09e65deaea2a9
+    command: ["serve", "all", "--config", "/etc/hydra/hydra.yml", "--dev"]
+    environment:
+      DSN: postgres://hydra:hydra-dev-only@hydra-db:5432/hydra?sslmode=disable
+      SECRETS_SYSTEM: dev-only-hydra-system-secret-change-me
+    volumes:
+      - ./hydra/hydra.yml:/etc/hydra/hydra.yml:ro
+    ports:
+      - "127.0.0.1:4444:4444"
+      - "127.0.0.1:4445:4445"
+    depends_on:
+      hydra-migrate:
+        condition: service_completed_successfully
+
+  mongo:
+    image: mongo:8.3.17@sha256:0f64db83d5926400d1cbcbaf35fbf2b0dfa6a4eaa71e04a26481a38cd803b27b
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    environment:
+      ENVIRONMENT: local
+      MONGO_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379/0
+      HYDRA_ADMIN_URL: http://hydra:4445
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      hydra:
+        condition: service_started
+
+volumes:
+  hydra-pgdata:
+  mongodata:
+  redisdata:

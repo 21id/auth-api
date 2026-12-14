@@ -1,0 +1,49 @@
+# AGENTS.md
+
+FastAPI login/consent service in front of Ory Hydra; Mongo + Redis. Python 3.14, uv.
+
+## Commands (run before finishing)
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run ty check
+uv run pytest                              # in-memory fakes, no Docker
+uv run python -m scripts.export_openapi    # after ANY API/schema change; commit openapi.json
+```
+Equivalents: `mise run check|test|fmt|export-openapi`. CI fails on a stale `openapi.json`.
+
+## Architecture / layering
+
+`app/domain` <- `app/application` <- `app/infrastructure`, `app/api`. Dependencies point inward only.
+- `domain`: pydantic/dataclass entities, `AuthMethod`, `MethodRegistry`, `FlowPolicy`, HMAC signing, `DomainError`s. No FastAPI/Mongo/Redis imports.
+- `application`: `ports.py` (Protocols) and services (`login`, `consent`, `device`, `logout`, `results`, `claims`). No HTTP knowledge.
+- `infrastructure`: Mongo repositories, Redis streams channel, Hydra admin client. Mapped to domain types at the boundary.
+- `api`: routers, Jinja templates, static assets, problem+json handlers, DI (`deps.py`). Routers call services only.
+- `app/main.py` wires everything (`build_services`) and owns middleware (request id, security headers, CSP).
+
+## Conventions
+
+- Errors: raise a `DomainError` subclass, map it in `app/api/problems.py` (RFC 9457 problem+json for JSON routes, `error.html` for pages).
+- Config only via `app/config.py` `Settings`; document each variable in `.env.example` and README.
+- The `user` collection belongs to the bot: read-only here. Never write to it.
+- The bot channel is frozen in `docs/contracts/bot-auth-channel.md`; change it only together with the bot. Signature = HMAC-SHA256 over canonical JSON (`sort_keys`, compact separators, `ensure_ascii=False`, `sig` excluded) in `app/domain/signing.py`.
+- UI text lives in `app/api/i18n.py` (en/ru/uz); no inline scripts/styles (CSP).
+- POST forms must depend on `require_csrf`.
+- Tests use `tests/fakes.py` and the `world`/`client` fixtures. Cover new behaviour with unit tests.
+- Ruff `select = ALL`; add a targeted `# noqa: CODE` with reason only when unavoidable.
+
+## Adding an auth method (e.g. `face`, `id_card`)
+
+Not implemented now. To add one, with no placeholder classes in the meantime:
+1. Implement `AuthMethod` (`app/domain/methods.py`): `id`, `amr`, `acr`, `available(user)`, `start(ctx)`, `finish(attempt, response, now)`. If it needs the bot, emit an `OutboundRequest` and extend the channel contract with the bot first.
+2. Register the instance in `MethodRegistry` in `build_services` (`app/main.py`).
+3. Add its id to `FlowPolicy.primary` or `FlowPolicy.fallbacks` (`app/domain/policy.py`), and add `fb_<id>` / failure texts to `app/api/i18n.py`.
+4. Unit-test outcomes and fallback rules with fakes.
+
+## Don't
+
+- Don't import infrastructure from domain/application; no business logic in routers.
+- Don't hand-edit `openapi.json` or `uv.lock`.
+- Don't commit `.env`, `.venv`; don't touch `temp-*`.
+- Don't add Lavka/write scopes or grant unknown scopes.
+- Don't pin dependencies loosely; Docker builds use `uv sync --frozen`.

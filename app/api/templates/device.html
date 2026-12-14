@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ t("title_device") }}{% endblock %}
+{% block content %}
+<h1>{{ t("device_title") }}</h1>
+<p>{{ t("device_text") }}</p>
+<form method="post" action="/device">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="device_challenge" value="{{ challenge }}">
+  <label for="user_code">{{ t("device_code_label") }}</label>
+  <input id="user_code" name="user_code" class="code" value="{{ user_code }}" required maxlength="32"
+         autocapitalize="characters" autocomplete="off" spellcheck="false">
+  <button type="submit" class="primary">{{ t("device_confirm") }}</button>
+</form>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ t("title_logout") }}{% endblock %}
+{% block content %}
+<h1>{{ t("logout_title") }}</h1>
+<form method="post" action="/logout">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="logout_challenge" value="{{ challenge }}">
+  <button type="submit" class="primary">{{ t("logout_confirm") }}</button>
+</form>
+{% endblock %}

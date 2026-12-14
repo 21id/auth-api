@@ -1,0 +1,102 @@
+"""Server-rendered pages: Jinja environment, language, CSRF and cookie helpers."""
+
+import hashlib
+import hmac
+import re
+import secrets
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Cookie, Form, HTTPException, Request, status
+from fastapi.responses import RedirectResponse, Response
+from fastapi.templating import Jinja2Templates
+
+from app.api.i18n import pick_language, translate
+from app.config import Settings
+from app.domain.signing import derive_key
+
+BASE = Path(__file__).parent
+templates = Jinja2Templates(directory=BASE / "templates")
+
+CSRF_COOKIE = "csrf"
+LANG_COOKIE = "lang"
+BINDING_COOKIE = "attempt_binding"
+BINDING_MAX_AGE = 900
+
+
+def settings_of(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+_CSRF_COOKIE_RE = re.compile(r"[A-Za-z0-9_-]{43}")
+
+
+def valid_csrf_cookie(value: str | None) -> bool:
+    """Cookies we issue are token_urlsafe(32); anything else is attacker-chosen input."""
+    return value is not None and _CSRF_COOKIE_RE.fullmatch(value) is not None
+
+
+def csrf_token(settings: Settings, cookie_value: str) -> str:
+    key = derive_key(settings.session_secret.get_secret_value().encode(), b"csrf")
+    return hmac.new(key, cookie_value.encode(), hashlib.sha256).hexdigest()
+
+
+def language(request: Request) -> str:
+    return pick_language(
+        request.query_params.get("lang"),
+        request.cookies.get(LANG_COOKIE),
+        request.headers.get("accept-language"),
+    )
+
+
+def render(request: Request, name: str, *, status_code: int = 200, **context: object) -> Response:
+    settings = settings_of(request)
+    lang = language(request)
+    existing = request.cookies.get(CSRF_COOKIE)
+    csrf_cookie = (
+        existing if existing and valid_csrf_cookie(existing) else secrets.token_urlsafe(32)
+    )
+    context.update(
+        lang=lang,
+        t=lambda key, **values: translate(lang, key, **values),
+        csrf_token=csrf_token(settings, csrf_cookie),
+    )
+    response = templates.TemplateResponse(request, name, context, status_code=status_code)
+    if request.cookies.get(CSRF_COOKIE) != csrf_cookie:
+        set_cookie(response, settings, CSRF_COOKIE, csrf_cookie)
+    if "lang" in request.query_params and lang != request.cookies.get(LANG_COOKIE):
+        set_cookie(response, settings, LANG_COOKIE, lang, max_age=31_536_000)
+    return response
+
+
+def set_cookie(
+    response: Response, settings: Settings, name: str, value: str, *, max_age: int | None = None
+) -> None:
+    response.set_cookie(
+        name,
+        value,
+        max_age=max_age,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+
+
+def redirect(url: str, *, status_code: int = status.HTTP_303_SEE_OTHER) -> RedirectResponse:
+    return RedirectResponse(url, status_code=status_code)
+
+
+async def require_csrf(
+    request: Request,
+    csrf_field: Annotated[str, Form(alias="csrf_token")],
+    csrf_cookie: Annotated[str | None, Cookie(alias=CSRF_COOKIE)] = None,
+) -> None:
+    expected = (
+        csrf_token(settings_of(request), csrf_cookie)
+        if csrf_cookie is not None and valid_csrf_cookie(csrf_cookie)
+        else None
+    )
+    if expected is None or not hmac.compare_digest(expected, csrf_field):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid CSRF token")

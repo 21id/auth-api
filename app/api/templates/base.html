@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}{{ t("brand") }}{% endblock %}</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  {% block head %}{% endblock %}
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main class="screen">
+    <p class="logo" aria-label="{{ t('brand') }}">21ID</p>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

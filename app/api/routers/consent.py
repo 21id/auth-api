@@ -1,0 +1,52 @@
+"""Hydra consent handler."""
+
+from typing import Annotated, Literal
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, Form, Request, Response
+
+from app.api.deps import ServicesDep
+from app.api.web import language, redirect, render, require_csrf, settings_of
+from app.application.consent import ConsentPrompt
+
+router = APIRouter(prefix="/consent", tags=["consent"], include_in_schema=False)
+
+
+def _complaint_url(request: Request, client_id: str) -> str:
+    base = settings_of(request).complaint_url
+    if not base:
+        return ""
+    sep = "&" if "?" in base else "?"
+    return base + sep + urlencode({"client_id": client_id, "lang": language(request)})
+
+
+@router.get("")
+async def consent_page(request: Request, consent_challenge: str, services: ServicesDep) -> Response:
+    result = await services.consent.begin(consent_challenge)
+    if not isinstance(result, ConsentPrompt):
+        return redirect(result.url)
+    client = result.consent.client
+    return render(
+        request,
+        "consent.html",
+        challenge=consent_challenge,
+        client=client,
+        domain=result.domain,
+        tier=client.tier or "unverified",
+        locked=result.locked,
+        optional=result.optional,
+        login=result.login,
+        complaint_url=_complaint_url(request, client.id),
+    )
+
+
+@router.post("", dependencies=[Depends(require_csrf)])
+async def consent_submit(
+    services: ServicesDep,
+    consent_challenge: Annotated[str, Form()],
+    action: Annotated[Literal["accept", "cancel"], Form()],
+    scope: Annotated[list[str] | None, Form()] = None,
+) -> Response:
+    if action == "cancel":
+        return redirect(await services.consent.reject(consent_challenge))
+    return redirect(await services.consent.accept(consent_challenge, scope or []))

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}{{ t("sign_in") }} {{ client.name }}{% endblock %}
+{% block content %}
+<form id="consent-form" method="post" action="/consent" class="consent" data-slide-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="consent_challenge" value="{{ challenge }}">
+  {% for scope in optional %}<input type="hidden" name="scope" value="{{ scope }}">{% endfor %}
+
+  {% if login %}
+  <div class="chip">
+    <span class="avatar" aria-hidden="true">{{ login[:1] | upper }}</span>
+    <span class="chip-login">{{ login }}</span>
+  </div>
+  <button type="submit" name="action" value="cancel" formnovalidate class="link">{{ t("not_you") }}</button>
+  {% endif %}
+
+  <h1 class="title">{{ t("sign_in") }} <span class="accent">{{ client.name }}</span></h1>
+  {% if tier == "unverified" %}
+  <p class="trust trust-warn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M12 6v8M12 17v1.5"/></svg>{{ t("badge_unverified") }}</p>
+  {% else %}
+  <p class="trust"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="m7 12.5 3.2 3.2L17 9"/></svg>{{ t("badge_" ~ tier) }}</p>
+  {% endif %}
+
+  <p class="intro">{{ t("consent_intro") }}{% if domain %} <b class="accent">{{ domain }}</b>{% endif %}</p>
+
+  <section class="box">
+    <h2><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="5"/><path d="M2 23c0-6 4.5-9 10-9s10 3 10 9z"/></svg>{{ t("group_account") }}</h2>
+    <p>{% for scope in (locked + optional) if scope != "openid" %}{{ t("sc_" ~ scope) }}{{ ", " if not loop.last }}{% endfor %}</p>
+    {% if client.device_name or client.room %}
+    <hr>
+    {% if client.device_name %}<p>{{ t("device_label", device=client.device_name) }}</p>{% endif %}
+    {% if client.room %}<p>{{ t("room_label", room=client.room) }}</p>{% endif %}
+    {% endif %}
+  </section>
+
+  <div class="slide" data-slide>
+    <span class="slide-fill" aria-hidden="true"></span>
+    <span class="slide-label" aria-hidden="true">{{ t("slide") }} <b>{{ login }}</b></span>
+    <span class="slide-done" aria-hidden="true">{{ t("authorizing") }}</span>
+    <button type="submit" name="action" value="accept" class="knob" aria-label="{{ t('authorize_as', login=login) }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+    </button>
+  </div>
+  <button type="submit" name="action" value="cancel" formnovalidate class="danger">{{ t("cancel") }}</button>
+</form>
+{% if complaint_url %}<p class="foot"><a href="{{ complaint_url }}" rel="noopener noreferrer" target="_blank">{{ t("complaint") }}</a></p>{% endif %}
+{% endblock %}

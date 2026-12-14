@@ -1,0 +1,206 @@
+import asyncio
+import contextlib
+import logging
+import re
+import time
+import uuid
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING, Any
+
+import httpx
+from fastapi import FastAPI, Request, Response
+from fastapi.staticfiles import StaticFiles
+from redis.asyncio import Redis
+
+from app.api.deps import Services
+from app.api.problems import register_problem_handlers
+from app.api.routers import attempts, consent, device, health, login, logout
+from app.api.web import BASE
+from app.application.claims import ClaimsService
+from app.application.consent import ConsentService
+from app.application.device import DeviceService
+from app.application.login import LoginService
+from app.application.logout import LogoutService
+from app.application.results import handle_result
+from app.config import Settings, get_settings
+from app.domain.methods import (
+    EmailOtpMethod,
+    MethodRegistry,
+    TelegramOtpMethod,
+    TelegramPushMethod,
+)
+from app.domain.signing import derive_key
+from app.infrastructure.hydra import HydraAdminClient
+from app.infrastructure.mongo import (
+    MongoAttemptRepository,
+    MongoAuditLog,
+    MongoUserRepository,
+    create_client,
+    ensure_indexes,
+)
+from app.infrastructure.redis_channel import RedisRequestPublisher, ResultsConsumer
+from app.infrastructure.redis_limiter import RedisAttemptLimiter
+from app.logging import configure_logging, request_id_var
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Awaitable, Callable
+
+    from pymongo.asynchronous.database import AsyncDatabase
+
+logger = logging.getLogger("app.access")
+
+CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+)
+REQUEST_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
+SECURITY_HEADERS = {
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+
+
+def build_services(
+    settings: Settings,
+    db: AsyncDatabase[dict[str, Any]],
+    redis: Redis,
+    http: httpx.AsyncClient,
+) -> tuple[Services, LoginService, bytes]:
+    """Wire adapters into services; also returns what the results consumer needs."""
+    secret = settings.auth_channel_secret.get_secret_value().encode()
+    policy = settings.flow_policy
+    hydra = HydraAdminClient(http)
+    users = MongoUserRepository(db)
+    audit = MongoAuditLog(db)
+    hash_key = derive_key(settings.session_secret.get_secret_value().encode(), b"otp")
+    registry = MethodRegistry(
+        [
+            TelegramPushMethod(policy),
+            TelegramOtpMethod(policy, hash_key),
+            EmailOtpMethod(policy, hash_key),
+        ]
+    )
+    login_service = LoginService(
+        hydra=hydra,
+        users=users,
+        attempts=MongoAttemptRepository(db),
+        audit=audit,
+        registry=registry,
+        policy=policy,
+        publisher=RedisRequestPublisher(redis, secret, settings.requests_stream),
+        limiter=RedisAttemptLimiter(redis, settings.rate_limits),
+        remember=settings.remember_login,
+        remember_for=settings.remember_login_seconds,
+    )
+    services = Services(
+        login=login_service,
+        consent=ConsentService(
+            hydra=hydra,
+            users=users,
+            audit=audit,
+            claims=ClaimsService(),
+            remember=settings.remember_consent_seconds > 0,
+            remember_for=settings.remember_consent_seconds,
+        ),
+        device=DeviceService(hydra=hydra, audit=audit),
+        logout=LogoutService(hydra=hydra),
+    )
+    return services, login_service, secret
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        mongo = create_client(settings.mongo_uri)
+        redis = Redis.from_url(settings.redis_url, decode_responses=True)
+        db = mongo[settings.mongo_db_name]
+        async with httpx.AsyncClient(
+            base_url=settings.hydra_admin_url, timeout=settings.hydra_timeout_seconds
+        ) as http:
+            await ensure_indexes(db, settings.attempt_retention_seconds)
+            services, login_service, secret = build_services(settings, db, redis, http)
+            app.state.services = services
+            app.state.mongo = mongo
+            app.state.redis = redis
+            consumer = ResultsConsumer(
+                redis,
+                stream=settings.results_stream,
+                group=settings.results_group,
+                consumer=settings.results_consumer,
+                handler=lambda raw: handle_result(login_service, secret, raw),
+            )
+            task = asyncio.create_task(consumer.run(), name="auth-results-consumer")
+            try:
+                yield
+            finally:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+                await redis.aclose()
+                await mongo.close()
+
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        lifespan=lifespan,
+        docs_url="/docs" if settings.docs_visible else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if settings.docs_visible else None,
+    )
+    app.state.settings = settings
+
+    @app.middleware("http")
+    async def request_context(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        supplied = request.headers.get("X-Request-ID", "")
+        request_id = supplied if REQUEST_ID_RE.fullmatch(supplied) else uuid.uuid4().hex
+        token = request_id_var.set(request_id)
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+        finally:
+            request_id_var.reset(token)
+        response.headers["X-Request-ID"] = request_id
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        if not request.url.path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        if settings.cookie_secure:
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=63072000; includeSubDomains"
+            )
+        logger.info(
+            "request",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            },
+        )
+        return response
+
+    register_problem_handlers(app)
+    app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+    for router in (
+        health.router,
+        attempts.router,
+        login.router,
+        consent.router,
+        device.router,
+        logout.router,
+    ):
+        app.include_router(router)
+    return app
+
+
+app = create_app()
