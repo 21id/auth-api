@@ -25,7 +25,7 @@ async def test_health_and_security_headers(client: AsyncClient) -> None:
 
 
 async def test_login_page_renders_form_with_csrf(client: AsyncClient) -> None:
-    response = await client.get("/login", params={"login_challenge": "lc"})
+    response = await client.get("/auth/login", params={"login_challenge": "lc"})
     assert response.status_code == 200
     assert "Demo app" in response.text
     assert csrf_of(response.text)
@@ -33,14 +33,14 @@ async def test_login_page_renders_form_with_csrf(client: AsyncClient) -> None:
 
 
 async def test_login_post_without_csrf_is_forbidden(client: AsyncClient) -> None:
-    response = await client.post("/login", data={"login_challenge": "lc", "login": "alice"})
+    response = await client.post("/auth/login", data={"login_challenge": "lc", "login": "alice"})
     assert response.status_code in {403, 422}
 
 
 async def test_full_push_login_via_http(client: AsyncClient, world: World) -> None:
-    page = await client.get("/login", params={"login_challenge": "lc"})
+    page = await client.get("/auth/login", params={"login_challenge": "lc"})
     response = await client.post(
-        "/login",
+        "/auth/login",
         data={"login_challenge": "lc", "login": "alice", "csrf_token": csrf_of(page.text)},
     )
     assert response.status_code == 303
@@ -52,7 +52,7 @@ async def test_full_push_login_via_http(client: AsyncClient, world: World) -> No
     assert f">{stored.number}<" in attempt.text
     assert stored.number in sent.numbers
 
-    state = await client.get(f"/v1/attempts/{stored.id}")
+    state = await client.get(f"/auth/v1/attempts/{stored.id}")
     assert state.status_code == 200
     assert state.json()["status"] == "pending"
     assert "number" not in state.json()
@@ -60,15 +60,15 @@ async def test_full_push_login_via_http(client: AsyncClient, world: World) -> No
 
 async def test_attempt_api_requires_binding_cookie(client: AsyncClient, world: World) -> None:
     flow = await world.login.submit_login("lc", "alice", device_hint="", locale="")
-    assert (await client.get(f"/v1/attempts/{flow.attempt.id}")).status_code == 403
-    missing = await client.get("/v1/attempts/unknown")
+    assert (await client.get(f"/auth/v1/attempts/{flow.attempt.id}")).status_code == 403
+    missing = await client.get("/auth/v1/attempts/unknown")
     assert missing.status_code in {403, 404}
 
 
 async def test_unknown_user_shows_error_page(client: AsyncClient) -> None:
-    page = await client.get("/login", params={"login_challenge": "lc"})
+    page = await client.get("/auth/login", params={"login_challenge": "lc"})
     response = await client.post(
-        "/login",
+        "/auth/login",
         data={"login_challenge": "lc", "login": "ghost", "csrf_token": csrf_of(page.text)},
     )
     assert response.status_code == 200
@@ -78,10 +78,10 @@ async def test_unknown_user_shows_error_page(client: AsyncClient) -> None:
 async def test_consent_cancel_redirects_with_access_denied(
     client: AsyncClient, world: World
 ) -> None:
-    page = await client.get("/consent", params={"consent_challenge": "cc"})
+    page = await client.get("/auth/consent", params={"consent_challenge": "cc"})
     assert page.status_code == 200
     response = await client.post(
-        "/consent",
+        "/auth/consent",
         data={
             "consent_challenge": "cc",
             "action": "cancel",

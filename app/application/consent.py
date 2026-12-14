@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from app.application.claims import CATALOG, ClaimsService
 from app.application.ports import ConsentChallenge, HydraClient, client_domain
-from app.domain.errors import NotFoundError
+from app.domain.errors import NotFoundError, UserNotVerifiedError
 
 if TYPE_CHECKING:
     from app.domain.attempt import AuditLog
@@ -49,7 +49,7 @@ class ConsentService:
 
     async def begin(self, challenge: str) -> ConsentPrompt | ConsentRedirect:
         consent = await self._hydra.get_consent(challenge)
-        if consent.skip:
+        if consent.skip and "offline_access" in consent.requested_scope:
             return ConsentRedirect(
                 await self._grant(consent, list(consent.requested_scope), skipped=True)
             )
@@ -81,13 +81,16 @@ class ConsentService:
         if user is None:
             kind = "user"
             raise NotFoundError(kind, consent.subject)
+        if not user.is_verified:
+            raise UserNotVerifiedError
         granted = self._claims.grantable(scopes, scopes)
+        remember = self._remember and "offline_access" in granted
         url = await self._hydra.accept_consent(
             consent.challenge,
             grant_scope=granted,
             id_token_claims=self._claims.claims_for(user, granted),
-            remember=self._remember,
-            remember_for=self._remember_for,
+            remember=remember,
+            remember_for=self._remember_for if remember else 0,
         )
         await self._audit.record(
             "consent.granted",

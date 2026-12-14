@@ -3,7 +3,7 @@
 {% block content %}
 <h1>{{ t("device_title") }}</h1>
 <p>{{ t("device_text") }}</p>
-<form method="post" action="/device">
+<form method="post" action="/auth/device">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="device_challenge" value="{{ challenge }}">
   <label for="user_code">{{ t("device_code_label") }}</label>

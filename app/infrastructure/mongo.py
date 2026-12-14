@@ -57,6 +57,7 @@ def user_from_document(doc: dict[str, Any]) -> UserView:
 class MongoUserRepository:
     def __init__(self, db: AsyncDatabase[dict[str, Any]]) -> None:
         self._users = db["user"]
+        self._profiles = db["web_profiles"]
 
     async def get_by_login(self, login: str) -> UserView | None:
         doc = await self._users.find_one({"nickname": login}, _USER_FIELDS)
@@ -68,7 +69,13 @@ class MongoUserRepository:
         except InvalidId:
             return None
         doc = await self._users.find_one({"_id": oid}, _USER_FIELDS)
-        return user_from_document(doc) if doc else None
+        if not doc:
+            return None
+        fields = ("name", "surname", "phone_number")
+        profile = await self._profiles.find_one({"_id": oid}, list(fields))
+        if profile:
+            doc.update({k: profile[k] for k in fields if k in profile})
+        return user_from_document(doc)
 
 
 def attempt_to_document(attempt: Attempt) -> dict[str, Any]:

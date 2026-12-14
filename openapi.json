@@ -59,7 +59,7 @@
         }
       }
     },
-    "/v1/attempts/{attempt_id}": {
+    "/auth/v1/attempts/{attempt_id}": {
       "get": {
         "tags": [
           "attempts"

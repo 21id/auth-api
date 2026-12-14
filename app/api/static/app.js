@@ -6,7 +6,7 @@
     const id = pollEl.dataset.poll;
     const tick = async () => {
       try {
-        const res = await fetch(`/v1/attempts/${encodeURIComponent(id)}`, {
+        const res = await fetch(`/auth/v1/attempts/${encodeURIComponent(id)}`, {
           credentials: "same-origin",
           headers: { Accept: "application/json" },
         });

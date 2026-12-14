@@ -6,6 +6,9 @@ DEFAULT = "en"
 SUPPORTED = ("en", "ru", "uz")
 
 EN: dict[str, str] = {
+    "once": "Access is limited to this sign-in. The app cannot renew its token.",
+    "ongoing": "Allow ongoing access only if you want the app to renew access while you are away. Otherwise access is limited to this sign-in.",
+    "scope_offline_access": "Allow ongoing access",
     "brand": "21ID",
     "login_title": "Sign in with 21ID",
     "continue_to": "to continue to {client}",
@@ -90,6 +93,9 @@ EN: dict[str, str] = {
 }
 
 RU: dict[str, str] = {
+    "once": "Доступ только для этого входа. Приложение не сможет продлить токен.",
+    "ongoing": "Если разрешить постоянный доступ, приложение сможет продлевать его без вашего участия. Иначе доступ действует только для этого входа.",
+    "scope_offline_access": "Разрешить постоянный доступ",
     "login_title": "Вход через 21ID",
     "continue_to": "чтобы продолжить в {client}",
     "login_label": "Логин School 21",
@@ -173,6 +179,9 @@ RU: dict[str, str] = {
 }
 
 UZ: dict[str, str] = {
+    "once": "Faqat shu kirish uchun. Ilova tokenni yangilay olmaydi.",
+    "ongoing": "Doimiy ruxsat bilan ilova sizsiz ham tokenni yangilashi mumkin. Aks holda ruxsat faqat shu kirish uchun amal qiladi.",
+    "scope_offline_access": "Doimiy ruxsat berish",
     "login_title": "21ID orqali kirish",
     "continue_to": "{client} ga davom etish uchun",
     "login_label": "School 21 logini",

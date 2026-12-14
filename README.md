@@ -27,11 +27,11 @@ Register a client against the Hydra admin API (`http://127.0.0.1:4445`) with `to
 
 | Path | Purpose |
 |---|---|
-| `GET/POST /login`, `/login/attempt/{id}/...` | Hydra login handler: login form, push/OTP attempt, fallbacks |
-| `GET /v1/attempts/{id}` | Attempt status for the page poller (needs the binding cookie) |
-| `GET/POST /consent` | Hydra consent handler: scope selection, accept/cancel |
-| `GET/POST /device`, `/device/success` | RFC 8628 verification page |
-| `GET/POST /logout` | Hydra logout handler |
+| `GET/POST /auth/login`, `/auth/login/attempt/{id}/...` | Hydra login handler: login form, push/OTP attempt, fallbacks |
+| `GET /auth/v1/attempts/{id}` | Attempt status for the page poller (needs the binding cookie) |
+| `GET/POST /auth/consent` | Hydra consent handler: scope selection, accept/cancel |
+| `GET/POST /auth/device`, `/auth/device/success` | RFC 8628 verification page |
+| `GET/POST /auth/logout` | Hydra logout handler |
 | `GET /health`, `/health/ready` | Liveness / readiness (Mongo, Redis, Hydra) |
 
 `openapi.json` (committed) describes the JSON API; the HTML handlers are excluded from it.

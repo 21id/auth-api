@@ -80,7 +80,7 @@ def set_cookie(
         httponly=True,
         secure=settings.cookie_secure,
         samesite="lax",
-        path="/",
+        path="/auth",
     )
 
 
@@ -98,5 +98,9 @@ async def require_csrf(
         if csrf_cookie is not None and valid_csrf_cookie(csrf_cookie)
         else None
     )
-    if expected is None or not hmac.compare_digest(expected, csrf_field):
+    if (
+        expected is None
+        or not csrf_field.isascii()
+        or not hmac.compare_digest(expected, csrf_field)
+    ):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid CSRF token")

@@ -40,6 +40,7 @@ CATALOG: dict[str, ScopeSpec] = {
         ScopeSpec("email", ("personal_email",)),
         ScopeSpec("phone", ("phone",)),
         ScopeSpec("telegram", ("telegram_id",)),
+        ScopeSpec("offline_access", ()),
     )
 }
 

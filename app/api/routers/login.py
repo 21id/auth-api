@@ -81,7 +81,7 @@ async def login_submit(
         return redirect(prompt.url)
     except UserNotVerifiedError:
         return render(request, "unverified.html", status_code=403)
-    response = redirect(f"/login/attempt/{flow.attempt.id}")
+    response = redirect(f"/auth/login/attempt/{flow.attempt.id}")
     set_cookie(
         response, settings_of(request), BINDING_COOKIE, flow.binding_token, max_age=BINDING_MAX_AGE
     )
@@ -123,7 +123,7 @@ async def submit_code(
 ) -> Response:
     attempt = await services.login.submit_code(attempt_id, binding, code)
     suffix = "?wrong=1" if attempt.is_open else ""
-    return redirect(f"/login/attempt/{attempt_id}{suffix}")
+    return redirect(f"/auth/login/attempt/{attempt_id}{suffix}")
 
 
 @router.post("/attempt/{attempt_id}/fallback", dependencies=[Depends(require_csrf)])
@@ -141,7 +141,7 @@ async def fallback(
         device_hint=device_hint(request.headers.get("user-agent")),
         client_ip=client_ip(request),
     )
-    return redirect(f"/login/attempt/{attempt.id}")
+    return redirect(f"/auth/login/attempt/{attempt.id}")
 
 
 @router.post("/attempt/{attempt_id}/complete", dependencies=[Depends(require_csrf)])

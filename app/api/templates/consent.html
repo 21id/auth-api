@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ t("sign_in") }} {{ client.name }}{% endblock %}
 {% block content %}
-<form id="consent-form" method="post" action="/consent" class="consent" data-slide-form>
+<form id="consent-form" method="post" action="/auth/consent" class="consent" data-slide-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="consent_challenge" value="{{ challenge }}">
-  {% for scope in optional %}<input type="hidden" name="scope" value="{{ scope }}">{% endfor %}
+
 
   {% if login %}
   <div class="chip">
@@ -25,7 +25,12 @@
 
   <section class="box">
     <h2><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="5"/><path d="M2 23c0-6 4.5-9 10-9s10 3 10 9z"/></svg>{{ t("group_account") }}</h2>
-    <p>{% for scope in (locked + optional) if scope != "openid" %}{{ t("sc_" ~ scope) }}{{ ", " if not loop.last }}{% endfor %}</p>
+    <p>{% for scope in locked %}{{ t("scope_" ~ scope) }}{{ ", " if not loop.last }}{% endfor %}</p>
+    {% if optional %}<hr><strong>{{ t("optional") }}</strong>{% endif %}
+    {% for scope in optional %}
+    <label><input type="checkbox" name="scope" value="{{ scope }}"> {{ t("scope_" ~ scope) }}</label>
+    {% endfor %}
+    <p class="hint">{{ t("ongoing" if "offline_access" in optional else "once") }}</p>
     {% if client.device_name or client.room %}
     <hr>
     {% if client.device_name %}<p>{{ t("device_label", device=client.device_name) }}</p>{% endif %}

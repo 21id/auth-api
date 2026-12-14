@@ -171,7 +171,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Request-ID"] = request_id
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
-        if not request.url.path.startswith("/static/"):
+        if not request.url.path.startswith("/auth/static/"):
             response.headers.setdefault("Cache-Control", "no-store")
         if settings.cookie_secure:
             response.headers.setdefault(
@@ -190,16 +190,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return response
 
     register_problem_handlers(app)
-    app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+    app.mount("/auth/static", StaticFiles(directory=BASE / "static"), name="static")
+    app.include_router(health.router)
     for router in (
-        health.router,
         attempts.router,
         login.router,
         consent.router,
         device.router,
         logout.router,
     ):
-        app.include_router(router)
+        app.include_router(router, prefix="/auth")
     return app
 
 

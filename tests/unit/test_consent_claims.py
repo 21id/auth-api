@@ -49,7 +49,7 @@ async def test_consent_accept_grants_selected_claims(world: World) -> None:
     assert call["grant_scope"] == ["openid", "profile", "email"]
     assert call["claims"]["personal_email"] == "alice@example.org"
     assert "phone" not in call["claims"]
-    assert call["remember"] is True
+    assert call["remember"] is False
 
 
 async def test_consent_cancel_rejects_with_access_denied(world: World) -> None:
@@ -62,6 +62,7 @@ async def test_consent_cancel_rejects_with_access_denied(world: World) -> None:
 
 async def test_consent_skip_redirects_without_prompt(world: World) -> None:
     world.hydra.skip = True
+    world.hydra.scopes = ("openid", "offline_access")
     result = await world.consent.begin("cc")
     assert hasattr(result, "url")
     assert world.hydra.calls[-1][0] == "accept_consent"

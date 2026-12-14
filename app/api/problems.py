@@ -89,7 +89,7 @@ _DOMAIN_MAP: dict[type[DomainError], tuple[int, str, str]] = {
 
 
 def _wants_json(request: Request) -> bool:
-    return request.url.path.startswith(("/v1/", "/health"))
+    return request.url.path.startswith(("/auth/v1/", "/health"))
 
 
 def _respond(

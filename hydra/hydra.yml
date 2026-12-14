@@ -10,12 +10,12 @@ urls:
     issuer: http://127.0.0.1:4444
     public: http://127.0.0.1:4444
     admin: http://hydra:4445
-  login: http://127.0.0.1:8000/login
-  consent: http://127.0.0.1:8000/consent
-  logout: http://127.0.0.1:8000/logout
+  login: http://127.0.0.1:8000/auth/login
+  consent: http://127.0.0.1:8000/auth/consent
+  logout: http://127.0.0.1:8000/auth/logout
   device:
-    verification: http://127.0.0.1:8000/device
-    success: http://127.0.0.1:8000/device/success
+    verification: http://127.0.0.1:8000/auth/device
+    success: http://127.0.0.1:8000/auth/device/success
 
 strategies:
   access_token: opaque
