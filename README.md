@@ -5,10 +5,23 @@ OAuth 2.0 / OpenID Connect login and consent service for [21ID](https://github.c
 
 - Login: Telegram push with number matching (default); fallback one-time code via Telegram or e-mail; passkeys planned.
 - Anonymous device sign-in: RFC 8628 device grant with a QR code, 120 s code lifetime.
-- Read-only scopes: `openid`, `profile` (login, name, surname), `s21:campus` (campus, wave, parallel), `email` (personal e-mail), `phone`, `telegram` (telegram id). Public `sub` = the user's Mongo `_id` hex.
+- Read-only scopes: `openid`, `profile` (login, name, surname), `s21:campus` (campus, wave, parallel), `email` (personal e-mail), `phone`, `telegram` (Telegram ID). Public `sub` is the user's Mongo `_id` in hex. `offline_access` is optional and allows ongoing access when the student explicitly grants it.
 - The bot talks to this service over Redis streams, HMAC-signed: [`docs/contracts/bot-auth-channel.md`](docs/contracts/bot-auth-channel.md).
 
-See [`docs/architecture.md`](docs/architecture.md) and [`docs/adr/`](docs/adr/).
+See the [developer guide](https://21id.github.io/auth-api/), [`llm.txt`](docs/site/llm.txt), [architecture](docs/architecture.md), and [ADRs](docs/adr/).
+
+## Integrate Auth with 21ID
+
+Submit the application's HTTPS origin and exact callback URL through the [21ID portal](https://app.21id.uz/). Once approved, include the script below on your sign-in page and on the registered callback page. Both pages share the registered origin.
+
+```html
+<script defer src="https://app.21id.uz/auth/static/button.js"
+        data-client-id="YOUR_CLIENT_ID"
+        data-redirect-uri="https://example.org/callback"
+        data-scope="openid profile"></script>
+```
+
+Listen for `21id:success` on `window` on the callback page. Its `detail` includes `clientId`, `userinfo`, and the OAuth `token` response. Register your listener before the deferred script runs. For direct OpenID Connect integrations, use the [issuer discovery document](https://auth.21id.uz/.well-known/openid-configuration).
 
 ## Run
 
@@ -21,12 +34,13 @@ docker compose up -d hydra mongo redis
 mise run dev            # http://127.0.0.1:8000
 ```
 
-Register a client against the Hydra admin API (`http://127.0.0.1:4445`) with `token_endpoint_auth_method`, PKCE (S256, enforced by `hydra/hydra.yml`) and optional `metadata` (`name`, `room` shown on the consent page).
+For local use, register a client through Hydra's private admin API at `http://127.0.0.1:4445`. The [local demo](examples/demo-client/index.html) uses a client ID of `demo-html`, a redirect URI of `http://127.0.0.1:9999/`, the `authorization_code` grant, and `token_endpoint_auth_method: none`. Run the demo from its directory with `python -m http.server 9999 --bind 127.0.0.1`. The production embed uses the fixed 21ID issuer and requires HTTPS.
 
 ## Endpoints
 
 | Path | Purpose |
 |---|---|
+| `GET /auth` | Sign-in landing page with a link to the integration guide |
 | `GET/POST /auth/login`, `/auth/login/attempt/{id}/...` | Hydra login handler: login form, push/OTP attempt, fallbacks |
 | `GET /auth/v1/attempts/{id}` | Attempt status for the page poller (needs the binding cookie) |
 | `GET/POST /auth/consent` | Hydra consent handler: scope selection, accept/cancel |
@@ -40,11 +54,36 @@ Register a client against the Hydra admin API (`http://127.0.0.1:4445`) with `to
 
 Environment variables, see [`.env.example`](.env.example). `AUTH_CHANNEL_SECRET` and `SESSION_SECRET` must be ≥ 32 bytes; the built-in dev values are rejected in staging/production.
 
+## Production routing
+
+Route `https://app.21id.uz/auth/*` to this service with the `/auth` prefix intact. Keep the rest of `app.21id.uz` on the portal. Point `https://auth.21id.uz` at Hydra's public service and keep Hydra's admin API private. Set these Hydra variables on the deployment:
+
+```dotenv
+URLS_SELF_ISSUER=https://auth.21id.uz
+URLS_SELF_PUBLIC=https://auth.21id.uz
+URLS_LOGIN=https://app.21id.uz/auth/login
+URLS_CONSENT=https://app.21id.uz/auth/consent
+URLS_LOGOUT=https://app.21id.uz/auth/logout
+URLS_DEVICE_VERIFICATION=https://app.21id.uz/auth/device
+URLS_DEVICE_SUCCESS=https://app.21id.uz/auth/device/success
+SERVE_PUBLIC_CORS_ENABLED=true
+SERVE_PUBLIC_CORS_ALLOWED_ORIGINS=https://app.21id.uz
+SERVE_PUBLIC_CORS_ALLOWED_METHODS=GET,POST
+SERVE_PUBLIC_CORS_ALLOWED_HEADERS=Authorization,Content-Type
+SERVE_PUBLIC_CORS_ALLOW_CREDENTIALS=false
+SERVE_PUBLIC_CORS_OPTIONS_PASSTHROUGH=true
+```
+
+Keep a specific, nonempty global CORS origin list. Hydra adds the approved client-specific `allowed_cors_origins` for code exchange and UserInfo. Pass `OPTIONS` through to Hydra at the proxy. See the [Hydra CORS implementation](https://github.com/ory/hydra/blob/v26.2.0/x/oauth2cors/cors.go).
+
+On GitHub, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The developer documentation workflow publishes the static guide, `llm.txt`, and generated OpenAPI JSON when the documentation reaches `main`.
+
 ## Development
 
 ```bash
 mise run fmt && mise run check && mise run test
 mise run export-openapi     # after any API change
+node --test tests/browser/*.test.mjs
 ```
 
 Tests use in-memory fakes; no Docker needed. Stack: uv, ruff (`select=ALL`), ty, pytest. See [`AGENTS.md`](AGENTS.md).

@@ -1,0 +1,72 @@
+# 21ID developer documentation
+
+> 21ID provides OpenID Connect sign-in for verified School 21 students.
+
+- Developer guide: https://21id.github.io/auth-api/
+- Client registration portal: https://app.21id.uz/
+- Issuer: https://auth.21id.uz
+- Discovery: https://auth.21id.uz/.well-known/openid-configuration
+- Service OpenAPI: https://21id.github.io/auth-api/openapi.json
+
+## Embed the browser button
+
+Register and obtain approval for a public client. The page and callback must use
+the same registered HTTPS origin, including the port. The callback URL must match
+the registered value exactly and must have no fragment or user credentials.
+
+Include the following classic script on the sign-in page and the callback page:
+
+```html
+<script defer src="https://app.21id.uz/auth/static/button.js"
+        data-client-id="YOUR_CLIENT_ID"
+        data-redirect-uri="https://example.org/callback"
+        data-scope="openid profile"></script>
+```
+
+The button navigates the same tab and uses Authorization Code with S256 PKCE.
+Install window listeners before the script runs on the callback page:
+
+- 21id:success has detail.clientId, detail.userinfo, and detail.token.
+- 21id:error has detail.clientId and detail.code.
+- An authorization declined or cancelled at the provider reports authorization_declined.
+
+Read userinfo.sub as the stable account identifier. Keep token responses out of
+URLs, logs, and persistent browser storage. For backend sessions, perform the
+OpenID Connect code exchange and ID token validation with a server-side library.
+
+If your CSP requires it, allow https://app.21id.uz in script-src and style-src,
+and https://auth.21id.uz in connect-src.
+
+## OpenID Connect
+
+On https://auth.21id.uz use GET /oauth2/auth, POST /oauth2/token, and
+GET /userinfo (Authorization: Bearer <access_token>). Read discovery for the
+current issuer metadata and signing-key URL.
+
+Public button clients use token_endpoint_auth_method=none. Authorization requests
+use response_type=code, the registered redirect_uri, state, a code_challenge,
+and code_challenge_method=S256. Verify state before exchanging the code. The
+token request repeats the redirect_uri and includes the original code_verifier.
+
+Available scopes:
+
+- openid: required for OIDC; sub identifies the verified 21ID account.
+- profile: login, name, surname.
+- s21:campus: campus, wave, parallel.
+- email: personal_email.
+- phone: phone.
+- telegram: telegram_id.
+- offline_access: permits renewal when granted and the client supports refresh_token.
+
+Optional scopes can be declined. Claims with no value are omitted. A one-time
+grant does not issue a refresh token. Ongoing access requires explicit consent
+on the consent screen. A client with ongoing access may exchange its refresh
+token at /oauth2/token using grant_type=refresh_token, client_id, and
+refresh_token. Store any replacement refresh token. Students can revoke an
+application's access from the 21ID portal.
+
+## Service interface
+
+The login, consent, device, and logout pages run under https://app.21id.uz/auth.
+The service JSON schema documents its browser-bound status endpoint and health
+probes. Third-party apps integrate through the OIDC issuer or the embed script.

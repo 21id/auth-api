@@ -55,6 +55,9 @@ jobs:
   codeql:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      matrix:
+        language: [python, javascript-typescript]
     permissions:
       contents: read
       security-events: write
@@ -67,8 +70,8 @@ jobs:
           persist-credentials: false
       - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          languages: python
+          languages: ${{ matrix.language }}
           build-mode: none
       - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          category: /language:python
+          category: /language:${{ matrix.language }}

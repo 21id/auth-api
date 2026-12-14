@@ -55,6 +55,8 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen --all-extras
       - run: uv run pytest --cov --cov-report=term-missing
+      - name: Browser button tests
+        run: node --test tests/browser/*.test.mjs
 
   docker:
     name: Docker build + Trivy

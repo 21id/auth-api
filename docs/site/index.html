@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Integrate 21ID sign-in with the browser button or OpenID Connect.">
+  <meta name="color-scheme" content="light">
+  <link rel="stylesheet" href="styles.css">
+  <title>21ID Developer Documentation</title>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap bar">
+      <a class="brand" href="./"><strong>21ID</strong><span>Developers</span></a>
+      <nav aria-label="Resources">
+        <a href="llm.txt">llm.txt</a>
+        <a href="https://github.com/21id/auth-api">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+  <div class="hero">
+    <div class="wrap">
+      <p class="eyebrow">OpenID Connect</p>
+      <h1>Sign in with 21ID</h1>
+      <p>Add sign-in for verified School 21 students to your site. Use the browser button or your OpenID Connect library.</p>
+      <a class="primary" href="#quickstart">Integrate the button</a>
+    </div>
+  </div>
+  <div class="wrap layout">
+    <aside>
+      <nav aria-label="On this page">
+        <a href="#quickstart">Quickstart</a>
+        <a href="#events">Browser events</a>
+        <a href="#scopes">Scopes and consent</a>
+        <a href="#oidc">OpenID Connect</a>
+        <a href="#service">Service API</a>
+      </nav>
+    </aside>
+    <main id="main">
+      <section id="quickstart">
+        <h2>Quickstart</h2>
+        <ol>
+          <li>Sign in to the <a href="https://app.21id.uz/">21ID portal</a> and submit your application with its website origin and full HTTPS callback URL.</li>
+          <li>After approval, use your client ID and exact callback URL in the script below. The page with the button and the callback must share the registered origin, including the port.</li>
+          <li>Include the same script on your sign-in page and callback page. Register event listeners on the callback page before the script runs.</li>
+        </ol>
+        <pre tabindex="0"><code>&lt;script defer src="https://app.21id.uz/auth/static/button.js"
+        data-client-id="YOUR_CLIENT_ID"
+        data-redirect-uri="https://example.org/callback"
+        data-scope="openid profile"&gt;&lt;/script&gt;</code></pre>
+        <p>The button starts an Authorization Code flow with S256 PKCE. It stores the verifier and state in the current tab until the redirect returns. Keep your callback on the same origin and in the same tab.</p>
+        <p>If your site uses a Content Security Policy, allow <code>https://app.21id.uz</code> in <code>script-src</code> and <code>style-src</code>, and <code>https://auth.21id.uz</code> in <code>connect-src</code>.</p>
+      </section>
+
+      <section id="events">
+        <h2>Browser events</h2>
+        <pre tabindex="0"><code>window.addEventListener("21id:success", ({ detail }) =&gt; {
+  const { clientId, userinfo, token } = detail;
+  // Use userinfo.sub as the stable 21ID account identifier.
+  // token is the OAuth token response. Keep it in memory.
+  renderSignedInUser(userinfo);
+});</code></pre>
+        <p><code>21id:success</code> fires on <code>window</code> after the code exchange and UserInfo request succeed. <code>detail.token</code> contains the OAuth response, including <code>access_token</code>, <code>id_token</code>, and <code>refresh_token</code> when issued. <code>detail.userinfo</code> contains the returned claims.</p>
+        <p><code>21id:error</code> carries <code>detail.clientId</code> and an error <code>detail.code</code>. A sign-in cancelled on the consent screen reports <code>authorization_declined</code>. An invalid or missing state requires a fresh sign-in from the same tab.</p>
+        <p>For an authenticated backend session, run the code exchange on the server using an OpenID Connect library. Treat tokens as credentials and keep them out of URLs, logs, and persistent browser storage.</p>
+      </section>
+
+      <section id="scopes">
+        <h2>Scopes and consent</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Scope</th><th scope="col">Claims or permission</th></tr></thead>
+            <tbody>
+              <tr><td><code>openid</code></td><td>Sign-in and stable <code>sub</code></td></tr>
+              <tr><td><code>profile</code></td><td><code>login</code>, <code>name</code>, <code>surname</code></td></tr>
+              <tr><td><code>s21:campus</code></td><td><code>campus</code>, <code>wave</code>, <code>parallel</code></td></tr>
+              <tr><td><code>email</code></td><td><code>personal_email</code></td></tr>
+              <tr><td><code>phone</code></td><td><code>phone</code></td></tr>
+              <tr><td><code>telegram</code></td><td><code>telegram_id</code></td></tr>
+              <tr><td><code>offline_access</code></td><td>Permission to refresh access while the student is away</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Request the scopes your app needs. Students can decline optional scopes. Missing profile values are omitted, and <code>sub</code> remains stable across Telegram account changes.</p>
+        <p>One-time consent issues access for the current sign-in. If your client is enabled for <code>refresh_token</code> and the student selects <em>Allow ongoing access</em>, the <code>offline_access</code> grant lets your app refresh access. Students can revoke an application's access in the <a href="https://app.21id.uz/">21ID portal</a>.</p>
+      </section>
+
+      <section id="oidc">
+        <h2>OpenID Connect</h2>
+        <dl class="endpoints">
+          <div><dt>Issuer</dt><dd><code>https://auth.21id.uz</code></dd></div>
+          <div><dt>Discovery</dt><dd><a href="https://auth.21id.uz/.well-known/openid-configuration"><code>/.well-known/openid-configuration</code></a></dd></div>
+          <div><dt>Authorize</dt><dd><code>GET /oauth2/auth</code></dd></div>
+          <div><dt>Token exchange and refresh</dt><dd><code>POST /oauth2/token</code></dd></div>
+          <div><dt>UserInfo</dt><dd><code>GET /userinfo</code> with a bearer access token</dd></div>
+        </dl>
+        <p>Start the authorization request with <code>response_type=code</code>, your client ID, the registered callback, the requested scopes, <code>state</code>, and <code>code_challenge_method=S256</code> with the corresponding challenge. After verifying state, exchange the returned code using the original verifier and callback URL. Read UserInfo or validate the ID token against the issuer, audience, expiry, and signing keys from discovery.</p>
+        <p>Approved button clients use <code>token_endpoint_auth_method=none</code> and a registered CORS origin. The token endpoint accepts form-encoded parameters. To renew an ongoing grant, send <code>grant_type=refresh_token</code>, the current refresh token, and your client ID. Store the replacement refresh token when the response contains one.</p>
+        <p>For protocol details, see <a href="https://openid.net/specs/openid-connect-core-1_0.html">OpenID Connect Core</a> and <a href="https://www.rfc-editor.org/rfc/rfc7636">RFC 7636</a>.</p>
+      </section>
+
+      <section id="service">
+        <h2>Service API</h2>
+        <p>The 21ID sign-in interface runs at <code>https://app.21id.uz/auth</code>. Its attempt status endpoint is used by the sign-in page and requires the browser binding cookie. Third-party integrations use the OAuth endpoints on the issuer above.</p>
+        <p class="links"><a href="openapi.json">Service OpenAPI JSON ↗</a> <a href="llm.txt">Machine-readable integration guide ↗</a></p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

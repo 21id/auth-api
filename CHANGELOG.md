@@ -5,11 +5,22 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Embeddable Auth with 21ID button for registered HTTPS origins, using S256 PKCE.
+- Optional ongoing OAuth access with explicit consent to `offline_access`.
+- Added a coarse browser and operating system label to the authorization audit.
+- GitHub Pages developer guide, `llm.txt`, and service OpenAPI download.
 - Rebuilt on the FastAPI template: Ory Hydra login, consent, logout and RFC 8628 device-verification handlers.
 - Telegram push with number matching, OTP fallback (Telegram or e-mail) through HMAC-signed Redis streams to the bot.
 - Read-only scopes `openid`, `profile`, `s21:campus`, `email`, `phone`, `telegram`; `sub` = Mongo user id.
 - Extensible `AuthMethod` / `MethodRegistry` / `FlowPolicy`.
 - compose stack (Hydra + Postgres, Mongo, Redis), CSP and CSRF protection, en/ru/uz UI.
+
+### Changed
+- Served the sign-in and consent interface under `/auth`.
+- Applied saved portal name, surname, and phone values to new OAuth grants.
+
+### Fixed
+- Built OTP redirects from the stored attempt and wrote canonical locale codes to cookies.
 
 ### Removed
 - BREAKING: the old `/v1/verification/*` API.

@@ -1,15 +1,15 @@
-# Security Policy
+# Security policy
 
-## Reporting a vulnerability
+## Report a vulnerability
 
-Do not open a public issue. Use GitHub's private vulnerability reporting (Security tab -> "Report a vulnerability") or email the maintainer listed in the repository profile. Expect an acknowledgement within 72 hours.
+Report suspected vulnerabilities privately through [GitHub Security](https://github.com/21id/auth-api/security/advisories/new) or email [alex@sayfi.uz](mailto:alex@sayfi.uz). Expect an acknowledgement within 72 hours. Include the affected version, impact, and steps to reproduce. Remove tokens, credentials, and personal data from reports.
 
 ## Supported versions
 
-Only the latest released version receives security fixes.
+The latest released version receives security fixes.
 
-## Practices
+## Deployment
 
-- Dependencies are locked (`uv.lock`) and updated via Dependabot.
-- CI runs gitleaks, Trivy (filesystem + image) and CodeQL.
-- Release images are signed with cosign (keyless) and published to GHCR.
+Keep Hydra's admin port and the databases on the private network. Expose Hydra's public OAuth endpoints over HTTPS. Register exact HTTPS redirect URIs and specific CORS origins for browser clients. Require S256 PKCE and protect signing keys, session secrets, and the auth channel secret.
+
+CI checks the dependency lock, scans the source and container images, and runs CodeQL. Release images are signed with cosign and published to GHCR.
