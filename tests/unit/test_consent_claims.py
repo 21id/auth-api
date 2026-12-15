@@ -1,7 +1,12 @@
+from dataclasses import replace
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock
+
+import pytest
 
 from app.application.claims import ClaimsService
 from app.application.consent import ConsentPrompt
+from app.domain.errors import SandboxDeniedError
 from tests.fakes import STUDENT
 
 if TYPE_CHECKING:
@@ -91,3 +96,47 @@ async def test_ongoing_access_requires_requested_scope_and_student_opt_in(world:
     assert ongoing["grant_scope"] == ["openid", "profile", "offline_access"]
     assert ongoing["remember"] is True
     assert ongoing["remember_for"] == world.settings.remember_consent_seconds
+
+
+async def test_sandbox_checks_access_and_returns_only_synthetic_claims(world: World) -> None:
+    world.hydra.client = replace(
+        world.hydra.client,
+        metadata={"test_app_id": "application"},
+        subject_type="pairwise",
+    )
+    world.hydra.scopes = ("openid", "profile", "email", "phone", "offline_access")
+    world.hydra.skip = True
+    sandbox = AsyncMock()
+    sandbox.permits.return_value = False
+    world.consent._sandbox_access = sandbox
+
+    with pytest.raises(SandboxDeniedError):
+        await world.consent.begin("cc")
+    assert world.hydra.calls == []
+
+    sandbox.permits.return_value = True
+    await world.consent.accept("cc", ["email"])
+    sandbox.permits.assert_awaited_with("application", world.hydra.client.id, STUDENT.id)
+    assert world.hydra.calls[-1][1]["claims"] == {
+        "login": "teststudent",
+        "name": "Test",
+        "surname": "Student",
+        "personal_email": "student@example.invalid",
+    }
+    assert world.audit.events[-1][1]["user_id"] == STUDENT.id
+
+    sandbox.permits.return_value = False
+    with pytest.raises(SandboxDeniedError):
+        await world.consent.accept("cc", [])
+    assert len(world.hydra.calls) == 1
+
+
+async def test_sandbox_rejects_public_subject_clients(world: World) -> None:
+    world.hydra.client = replace(world.hydra.client, metadata={"test_app_id": "application"})
+    sandbox = AsyncMock()
+    sandbox.permits.return_value = True
+    world.consent._sandbox_access = sandbox
+
+    with pytest.raises(SandboxDeniedError):
+        await world.consent.begin("cc")
+    sandbox.permits.assert_not_awaited()

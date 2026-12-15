@@ -6,6 +6,12 @@ DEFAULT = "en"
 SUPPORTED = ("en", "ru", "uz")
 
 EN: dict[str, str] = {
+    "change_account": "Change account",
+    "signin_email": "Sign in with school email",
+    "signin_face": "Sign in with Face ID",
+    "signin_portal": "Use student portal",
+    "sandbox_signin": "Sandbox app · Shares test data",
+    "sandbox_denied": "This sandbox app is available only to its owner and invited testers.",
     "auth_home_prompt": "Start from the application you want to sign in to.",
     "developer_docs": "Developer documentation",
     "once": "Access is limited to this sign-in. The app cannot renew its token.",
@@ -100,6 +106,12 @@ EN: dict[str, str] = {
 }
 
 RU: dict[str, str] = {
+    "change_account": "Сменить аккаунт",
+    "signin_email": "Войти через почту Школы 21",
+    "signin_face": "Войти через Face ID",
+    "signin_portal": "Войти через портал студента",
+    "sandbox_signin": "Тестовое приложение · Передаёт тестовые данные",
+    "sandbox_denied": "Это тестовое приложение доступно только владельцу и приглашённым тестировщикам.",
     "auth_home_prompt": "Начните вход в приложении, которым хотите воспользоваться.",
     "developer_docs": "Документация для разработчиков",
     "once": "Доступ только для этого входа. Приложение не сможет продлить токен.",
@@ -193,6 +205,12 @@ RU: dict[str, str] = {
 }
 
 UZ: dict[str, str] = {
+    "change_account": "Hisobni almashtirish",
+    "signin_email": "Maktab pochtasi orqali kirish",
+    "signin_face": "Face ID orqali kirish",
+    "signin_portal": "Talaba portali orqali kirish",
+    "sandbox_signin": "Sinov ilovasi · Sinov ma’lumotlarini ulashadi",
+    "sandbox_denied": "Bu sinov ilovasi faqat egasi va taklif qilingan sinovchilarga ochiq.",
     "auth_home_prompt": "Kirmoqchi bo‘lgan ilovangizdan boshlang.",
     "developer_docs": "Dasturchilar uchun hujjatlar",
     "once": "Faqat shu kirish uchun. Ilova tokenni yangilay olmaydi.",

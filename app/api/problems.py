@@ -23,6 +23,7 @@ from app.domain.errors import (
     MethodUnavailableError,
     NotFoundError,
     RateLimitedError,
+    SandboxDeniedError,
     UpstreamError,
     UserNotVerifiedError,
 )
@@ -77,6 +78,7 @@ def problem_response(
 _DOMAIN_MAP: dict[type[DomainError], tuple[int, str, str]] = {
     NotFoundError: (status.HTTP_404_NOT_FOUND, "not-found", "error_link"),
     UserNotVerifiedError: (status.HTTP_403_FORBIDDEN, "user-not-verified", "unverified_text"),
+    SandboxDeniedError: (status.HTTP_403_FORBIDDEN, "sandbox-denied", "sandbox_denied"),
     BindingError: (status.HTTP_403_FORBIDDEN, "wrong-browser", "error_browser"),
     MethodUnavailableError: (status.HTTP_409_CONFLICT, "method-unavailable", "error_generic"),
     FallbackNotAllowedError: (status.HTTP_409_CONFLICT, "fallback-not-allowed", "error_generic"),

@@ -1,5 +1,6 @@
 """Hydra admin API client (https://www.ory.sh/docs/hydra/reference/api)."""
 
+import hmac
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -19,12 +20,14 @@ def _client(data: Mapping[str, Any]) -> ClientInfo:
         name=str(data.get("client_name") or data.get("client_id", "")),
         redirect_uris=tuple(data.get("redirect_uris") or ()),
         metadata=data.get("metadata") or {},
+        subject_type=data.get("subject_type") or "public",
     )
 
 
 class HydraAdminClient:
-    def __init__(self, http: httpx.AsyncClient) -> None:
+    def __init__(self, http: httpx.AsyncClient, sandbox_key: bytes) -> None:
         self._http = http
+        self._sandbox_key = sandbox_key
 
     async def _call(
         self,
@@ -70,11 +73,19 @@ class HydraAdminClient:
         remember: bool,
         remember_for: int,
     ) -> str:
+        login = await self.get_login(challenge)
         body: dict[str, Any] = {
             "subject": subject,
             "remember": remember,
             "remember_for": remember_for,
         }
+        if login.client.is_sandbox:
+            if login.client.subject_type != "pairwise":
+                msg = "sandbox client must use pairwise subjects"
+                raise UpstreamError(msg)
+            body["force_subject_identifier"] = hmac.digest(
+                self._sandbox_key, f"{login.client.id}:{subject}".encode(), "sha256"
+            ).hex()
         if amr:
             body["amr"] = list(amr)
         if acr:

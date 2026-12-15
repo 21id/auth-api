@@ -21,7 +21,7 @@ class UserView:
 
 
 class UserRepository(Protocol):
-    """Read-only access to students; onboarding happens only in the bot."""
+    """Read-only access to student records shared by the bot and student portal."""
 
     async def get_by_login(self, login: str) -> UserView | None: ...
 

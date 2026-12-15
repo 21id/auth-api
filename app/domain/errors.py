@@ -43,3 +43,7 @@ class UpstreamError(DomainError):
 
 class RateLimitedError(DomainError):
     """Too many attempts were started or codes guessed; try again later."""
+
+
+class SandboxDeniedError(DomainError):
+    """The student is outside the test client's access list."""

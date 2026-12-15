@@ -5,6 +5,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Browser-bound student portal sign-in with school email or Face ID, including students without linked Telegram.
+- Sandbox OAuth clients with tester access checks, synthetic scoped claims, and client-specific OIDC subjects.
+- A shared permission catalog for consent and developer app registration.
 - Added two-minute QR sign-in with browser-bound polling, the Campus Atlas demo and a separate code-review badge.
 - Updated mobile consent, accessible scope controls and the hosted blue button. Handle scope in Hydra callbacks.
 - Embeddable Auth with 21ID button for registered HTTPS origins, using S256 PKCE.
@@ -18,6 +21,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - compose stack (Hydra + Postgres, Mongo, Redis), CSP and CSRF protection, en/ru/uz UI.
 
 ### Changed
+- Sign-in and consent show the application icon, and remembered student accounts show the photo, nickname, and name with an account switch.
+- Updated the hosted sign-in button to offer both logo placements.
 - Served the sign-in and consent interface under `/auth`.
 - Applied saved portal name, surname, and phone values to new OAuth grants.
 

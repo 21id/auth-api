@@ -16,6 +16,16 @@ class ClientInfo:
     name: str
     redirect_uris: tuple[str, ...] = ()
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    subject_type: str = "public"
+
+    @property
+    def is_sandbox(self) -> bool:
+        return "test_app_id" in self.metadata
+
+    @property
+    def test_app_id(self) -> str:
+        value = self.metadata.get("test_app_id")
+        return value if isinstance(value, str) else ""
 
     @property
     def tier(self) -> str:

@@ -6,8 +6,17 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, Form, Request, Response
 
 from app.api.deps import ServicesDep
+from app.api.routers.portal import photo_of
 from app.api.ua import device_hint
-from app.api.web import language, redirect, render, require_csrf, settings_of
+from app.api.web import (
+    account_restart,
+    client_icon,
+    language,
+    redirect,
+    render,
+    require_csrf,
+    settings_of,
+)
 from app.application.consent import ConsentPrompt
 
 router = APIRouter(prefix="/consent", tags=["consent"], include_in_schema=False)
@@ -37,7 +46,10 @@ async def consent_page(request: Request, consent_challenge: str, services: Servi
         domain=result.domain,
         locked=result.locked,
         optional=result.optional,
-        login=result.login,
+        user=result.user,
+        login=result.user.login,
+        icon=client_icon(client.id),
+        photo=await photo_of(request, result.user.id),
         complaint_url=_complaint_url(request, client.id),
     )
 
@@ -47,9 +59,11 @@ async def consent_submit(
     request: Request,
     services: ServicesDep,
     consent_challenge: Annotated[str, Form()],
-    action: Annotated[Literal["accept", "cancel"], Form()],
+    action: Annotated[Literal["accept", "cancel", "switch"], Form()],
     scope: Annotated[list[str] | None, Form()] = None,
 ) -> Response:
+    if action == "switch":
+        return account_restart(request, await services.consent.request_url(consent_challenge))
     if action == "cancel":
         return redirect(await services.consent.reject(consent_challenge))
     return redirect(

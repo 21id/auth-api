@@ -6,7 +6,9 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="consent_challenge" value="{{ challenge }}">
 
-  {% if login %}<p class="consent-account">{{ t("signed_in_as", login=login) }}</p>{% endif %}
+  {% include "account.html" %}
+  <button type="submit" name="action" value="switch" formnovalidate class="link">{{ t("change_account") }}</button>
+  {% include "client_icon.html" %}
 
   <h1 class="title">{{ t("sign_in") }} <span class="accent">{{ client.name }}</span></h1>
   {% if client.security_reviewed %}
@@ -14,6 +16,8 @@
   {% else %}
   <p class="trust trust-warn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M12 6v8M12 17v1.5"/></svg>{{ t("badge_unverified") }}</p>
   {% endif %}
+
+  {% if client.is_sandbox %}<p class="sandbox">{{ t("sandbox_signin") }}</p>{% endif %}
 
   <p class="intro">{{ t("consent_intro") }}{% if domain %} <b class="accent">{{ domain }}</b>{% endif %}</p>
 

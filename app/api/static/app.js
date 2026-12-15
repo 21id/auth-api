@@ -1,6 +1,12 @@
 (() => {
   document.documentElement.classList.add("js");
 
+  for (const image of document.querySelectorAll("[data-optional-image]")) {
+    const show = () => { image.hidden = !image.naturalWidth; };
+    image.addEventListener("load", show);
+    if (image.complete) show();
+  }
+
   const pollEl = document.querySelector("[data-poll]");
   if (pollEl) {
     const id = pollEl.dataset.poll;

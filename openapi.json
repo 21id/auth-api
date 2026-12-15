@@ -139,6 +139,31 @@
           }
         }
       }
+    },
+    "/auth/scopes": {
+      "get": {
+        "tags": [
+          "scopes"
+        ],
+        "summary": "Scope Catalog",
+        "operationId": "scope_catalog_auth_scopes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScopeInfo"
+                  },
+                  "type": "array",
+                  "title": "Response Scope Catalog Auth Scopes Get"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -321,6 +346,29 @@
         ],
         "title": "ProblemDetail",
         "description": "RFC 9457 problem details."
+      },
+      "ScopeInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "required"
+        ],
+        "title": "ScopeInfo"
       },
       "ValidationError": {
         "properties": {

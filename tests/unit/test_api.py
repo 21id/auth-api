@@ -171,3 +171,33 @@ async def test_consent_audits_coarse_device(client: AsyncClient, world: World) -
     assert event == "consent.granted"
     assert fields["device_hint"] == "Chrome on Android"
     assert fields["client_id"] == world.hydra.client.id
+
+
+async def test_catalog_returns_localized_required_and_optional_scopes(client: AsyncClient) -> None:
+    response = await client.get("/auth/scopes", params={"lang": "ru"})
+    assert response.status_code == 200
+    scopes = {scope["id"]: scope for scope in response.json()}
+    assert scopes["openid"] == {"id": "openid", "label": "Вход через 21ID", "required": True}
+    assert not scopes["email"]["required"]
+
+
+async def test_change_account_restarts_the_hydra_request(client: AsyncClient, world: World) -> None:
+    world.settings.hydra_public_url = "https://hydra.example.org"
+    world.hydra.skip = True
+    start = await client.get("/auth/login?login_challenge=lc")
+    assert "Change account" in start.text
+    assert "alice" in start.text
+    assert "Алиса Тестова" in start.text
+    assert world.hydra.calls == []
+    result = await client.post(
+        "/auth/login/switch", data={"login_challenge": "lc", "csrf_token": csrf_of(start.text)}
+    )
+    assert result.status_code == 303
+    location = result.headers["location"]
+    assert location.startswith("https://hydra.example.org/oauth2/auth?")
+    assert location.endswith("&prompt=login")
+    world.settings.hydra_public_url = "https://other.test"
+    rejected = await client.post(
+        "/auth/login/switch", data={"login_challenge": "lc", "csrf_token": csrf_of(start.text)}
+    )
+    assert rejected.status_code == 502

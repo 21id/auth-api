@@ -1,0 +1,10 @@
+<div class="account">
+  <span class="account-photo" aria-hidden="true">
+    {{ user.login[:1]|upper }}
+    {% if photo %}<img src="{{ photo }}" alt="" width="44" height="44" data-optional-image hidden>{% endif %}
+  </span>
+  <span class="account-name">
+    <strong>{{ user.login }}</strong>
+    {% if user.name or user.surname %}<small>{{ user.name or "" }} {{ user.surname or "" }}</small>{% endif %}
+  </span>
+</div>

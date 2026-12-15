@@ -6,6 +6,7 @@ import re
 import secrets
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import Cookie, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse, Response
@@ -13,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.api.i18n import pick_language, translate
 from app.config import Settings
+from app.domain.errors import UpstreamError
 from app.domain.signing import derive_key
 
 BASE = Path(__file__).parent
@@ -105,3 +107,31 @@ async def require_csrf(
         or not hmac.compare_digest(expected, csrf_field)
     ):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid CSRF token")
+
+
+def account_restart(request: Request, request_url: str) -> RedirectResponse:
+    settings = settings_of(request)
+    issuer = urlsplit(settings.hydra_public_url)
+    original = urlsplit(request_url)
+    if (
+        original.scheme != issuer.scheme
+        or original.netloc != issuer.netloc
+        or original.path != "/oauth2/auth"
+        or original.fragment
+    ):
+        msg = "unexpected Hydra authorization URL"
+        raise UpstreamError(msg)
+    params = [
+        (key, value)
+        for key, value in parse_qsl(original.query, keep_blank_values=True)
+        if key != "prompt"
+    ]
+    params.append(("prompt", "login"))
+    return redirect(urlunsplit(original._replace(query=urlencode(params))))
+
+
+def client_icon(client_id: str) -> str:
+    """Only the portal may serve app icons. Never fetch a URL from client metadata."""
+    if re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", client_id):
+        return f"/api/icons/{client_id}"
+    return ""

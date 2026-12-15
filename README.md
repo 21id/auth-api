@@ -1,16 +1,16 @@
 # 21ID auth-api
 
 OAuth 2.0 / OpenID Connect login and consent service for [21ID](https://github.com/), the School 21 student identity.
-[Ory Hydra](https://www.ory.sh/hydra/) is the OAuth/OIDC server; this FastAPI service implements its login, consent, logout and device-verification handlers. Students are the users of the 21ID Mongo database (owned by the bot); onboarding happens only in the Telegram bot.
+[Ory Hydra](https://www.ory.sh/hydra/) is the OAuth/OIDC server; this FastAPI service implements its login, consent, logout and device-verification handlers. The bot and student portal share the 21ID student records and this service reads them.
 
-- Login: Telegram push with number matching (default); fallback one-time code via Telegram or e-mail; passkeys planned.
+- Login with Telegram, QR, a school email code, or Face ID through the student portal. Students who verify in the portal can continue without linking Telegram.
 - Anonymous device sign-in: RFC 8628 device grant with a QR code, 120 s code lifetime.
 - Read-only scopes: `openid`, `profile` (login, name, surname), `s21:campus` (campus, wave, parallel), `email` (personal e-mail), `phone`, `telegram` (Telegram ID). Public `sub` is the user's Mongo `_id` in hex. `offline_access` is optional and allows ongoing access when the student explicitly grants it.
 - The bot talks to this service over Redis streams, HMAC-signed: [`docs/contracts/bot-auth-channel.md`](docs/contracts/bot-auth-channel.md).
 
 See the [developer guide](https://21id.github.io/auth-api/), [`llm.txt`](docs/site/llm.txt), [architecture](docs/architecture.md), and [ADRs](docs/adr/).
 
-## Integrate Auth with 21ID
+## Embed the 21ID sign-in button
 
 Submit the application's HTTPS origin and exact callback URL through the [21ID portal](https://app.21id.uz/). Once approved, include the script below on your sign-in page and on the registered callback page. Both pages share the registered origin.
 
@@ -20,6 +20,8 @@ Submit the application's HTTPS origin and exact callback URL through the [21ID p
         data-redirect-uri="https://example.org/callback"
         data-scope="openid profile"></script>
 ```
+
+Add `data-variant="2"` to put the 21ID logo on the right. If you set a CSP, allow `https://app.21id.uz` in `script-src`, `style-src`, and `img-src`, and `https://auth.21id.uz` in `connect-src`.
 
 Listen for `21id:success` on `window` on the callback page. Its `detail` includes `clientId`, `userinfo`, and the OAuth `token` response. Register your listener before the deferred script runs. For direct OpenID Connect integrations, use the [issuer discovery document](https://auth.21id.uz/.well-known/openid-configuration).
 
@@ -43,7 +45,9 @@ For local use, register a client through Hydra's private admin API at `http://12
 | `GET /auth` | Sign-in landing page with a link to the integration guide |
 | `GET/POST /auth/login`, `/auth/login/attempt/{id}/...` | Hydra login handler: login form, push/OTP attempt, fallbacks |
 | `GET /auth/v1/attempts/{id}` | Attempt status for the page poller (needs the binding cookie) |
-| `GET/POST /auth/consent` | Hydra consent handler: scope selection, accept/cancel |
+| `GET/POST /auth/consent` | Choose permissions, cancel, or change accounts |
+| `POST /auth/portal/complete` | Finish verification in the browser that started the OAuth request |
+| `GET /auth/scopes` | Available permissions with localized labels and required flags |
 | `GET/POST /auth/device`, `/auth/device/success` | RFC 8628 verification page |
 | `GET/POST /auth/logout` | Hydra logout handler |
 | `GET /health`, `/health/ready` | Liveness / readiness (Mongo, Redis, Hydra) |
@@ -52,7 +56,7 @@ For local use, register a client through Hydra's private admin API at `http://12
 
 ## Configuration
 
-Environment variables, see [`.env.example`](.env.example). `AUTH_CHANNEL_SECRET` and `SESSION_SECRET` must be ≥ 32 bytes; the built-in dev values are rejected in staging/production.
+See [`.env.example`](.env.example) for environment variables. Set `HYDRA_PUBLIC_URL` to Hydra's public issuer and `PORTAL_ORIGIN` to the student portal origin. `AUTH_CHANNEL_SECRET` and `SESSION_SECRET` must each be at least 32 bytes in staging and production. Rotating `SESSION_SECRET` changes sandbox subjects.
 
 ## Production routing
 
@@ -72,11 +76,24 @@ SERVE_PUBLIC_CORS_ALLOWED_METHODS=GET,POST
 SERVE_PUBLIC_CORS_ALLOWED_HEADERS=Authorization,Content-Type
 SERVE_PUBLIC_CORS_ALLOW_CREDENTIALS=false
 SERVE_PUBLIC_CORS_OPTIONS_PASSTHROUGH=true
+OIDC_SUBJECT_IDENTIFIERS_SUPPORTED_TYPES=public,pairwise
+# Generate a persistent deployment-specific secret of at least 16 characters.
+OIDC_SUBJECT_IDENTIFIERS_PAIRWISE_SALT=...
 ```
 
 Keep a specific, nonempty global CORS origin list. Hydra adds the approved client-specific `allowed_cors_origins` for code exchange and UserInfo. Pass `OPTIONS` through to Hydra at the proxy. See the [Hydra CORS implementation](https://github.com/ory/hydra/blob/v26.2.0/x/oauth2cors/cors.go).
 
 On GitHub, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. The developer documentation workflow publishes the static guide, `llm.txt`, and generated OpenAPI JSON when the documentation reaches `main`.
+
+## Student portal integration
+
+Portal verification returns a short-lived form token through `POST /auth/portal/complete`. The browser must still have the cookie set at login. The auth service and portal must use the same Mongo database. Give the auth service read and delete permissions on `web_handoffs`, insert access to `web_auth_photos`, read access to `web_profiles`, `web_apps`, and `web_test_invites`, and read/write/index access to `auth_portal_bindings`. The portal serves profile photos and app icons through same-origin routes.
+
+The permission catalog is defined in `app/application/claims.py`. The catalog drives consent, claim selection and the portal's `GET /auth/scopes` consumer. Add a localized `scope_<id>` label in all three locales when adding a permission.
+
+## Sandbox clients
+
+The developer portal registers each sandbox client with a separate ID, `subject_type: pairwise`, and `metadata.test_app_id`. Only the application owner and accepted testers can grant access while testing is enabled. A sandbox returns synthetic values for granted scopes and a stable client-specific OIDC subject. Hydra keeps the internal student subject for consent revocation. Configure pairwise subjects on Hydra before enabling sandbox clients. [Ory subject identifiers](https://www.ory.com/docs/hydra/guides/openid)
 
 ## Development
 
@@ -90,7 +107,7 @@ Tests use in-memory fakes; no Docker needed. Stack: uv, ruff (`select=ALL`), ty,
 
 ## Security
 
-Report vulnerabilities per [`SECURITY.md`](SECURITY.md). Pages send a strict CSP (`frame-ancestors 'none'`), POST forms carry a CSRF token, responses are `no-store`.
+Report vulnerabilities per [`SECURITY.md`](SECURITY.md). Pages send a strict CSP (`frame-ancestors 'none'`), standard POST forms carry a CSRF token, the portal handoff checks the browser origin and binding, and responses are `no-store`.
 
 ## License
 

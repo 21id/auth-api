@@ -6,10 +6,13 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, Form, Request, Response
 
 from app.api.deps import ServicesDep
+from app.api.routers.portal import bind_portal, photo_of, signin_links
 from app.api.ua import device_hint
 from app.api.web import (
     BINDING_COOKIE,
     BINDING_MAX_AGE,
+    account_restart,
+    client_icon,
     redirect,
     render,
     require_csrf,
@@ -37,26 +40,34 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else ""
 
 
-def _prompt_page(
+async def _prompt_page(
     request: Request, prompt: LoginPrompt, *, error: str = "", value: str = ""
 ) -> Response:
-    return render(
+    user = prompt.user
+    response = render(
         request,
         "login.html",
         challenge=prompt.login.challenge,
         client_id=prompt.login.client.id,
         client_name=prompt.login.client.name,
+        icon=client_icon(prompt.login.client.id),
+        portal_links=signin_links(prompt.login.challenge, prompt.login.request_url),
+        remembered=prompt.login.skip,
+        user=user,
+        photo=await photo_of(request, user.id) if user else "",
         domain=prompt.domain,
         error=error,
         value=value,
     )
+    await bind_portal(request, response, prompt.login.challenge)
+    return response
 
 
 @router.get("")
 async def login_page(request: Request, login_challenge: str, services: ServicesDep) -> Response:
-    result = await services.login.begin(login_challenge)
+    result = await services.login.begin(login_challenge, show_account=True)
     if isinstance(result, LoginPrompt):
-        return _prompt_page(request, result)
+        return await _prompt_page(request, result)
     return redirect(result.url)
 
 
@@ -78,7 +89,7 @@ async def login_submit(
     except NotFoundError:
         prompt = await services.login.begin(login_challenge)
         if isinstance(prompt, LoginPrompt):
-            return _prompt_page(request, prompt, error="err_not_found", value=login)
+            return await _prompt_page(request, prompt, error="err_not_found", value=login)
         return redirect(prompt.url)
     except UserNotVerifiedError:
         return render(request, "unverified.html", status_code=403)
@@ -87,6 +98,20 @@ async def login_submit(
         response, settings_of(request), BINDING_COOKIE, flow.binding_token, max_age=BINDING_MAX_AGE
     )
     return response
+
+
+@router.post("/switch", dependencies=[Depends(require_csrf)])
+async def switch_account(
+    request: Request, services: ServicesDep, login_challenge: Annotated[str, Form()]
+) -> Response:
+    return account_restart(request, await services.login.request_url(login_challenge))
+
+
+@router.post("/remembered", dependencies=[Depends(require_csrf)])
+async def continue_remembered(
+    services: ServicesDep, login_challenge: Annotated[str, Form()]
+) -> Response:
+    return redirect(await services.login.continue_remembered(login_challenge))
 
 
 @router.get("/attempt/{attempt_id}")

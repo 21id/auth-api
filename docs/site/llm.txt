@@ -23,7 +23,7 @@ Include the following classic script on the sign-in page and the callback page:
         data-scope="openid profile"></script>
 ```
 
-The button navigates the same tab and uses Authorization Code with S256 PKCE.
+Set data-variant="2" to place the 21ID logo on the right. The button navigates the same tab and uses Authorization Code with S256 PKCE.
 Install window listeners before the script runs on the callback page:
 
 - 21id:success has detail.clientId, detail.userinfo, and detail.token.
@@ -34,7 +34,7 @@ Read userinfo.sub as the stable account identifier. Keep token responses out of
 URLs, logs, and persistent browser storage. For backend sessions, perform the
 OpenID Connect code exchange and ID token validation with a server-side library.
 
-If your CSP requires it, allow https://app.21id.uz in script-src and style-src,
+If your CSP requires it, allow https://app.21id.uz in script-src, style-src, and img-src,
 and https://auth.21id.uz in connect-src.
 
 ## OpenID Connect
@@ -57,6 +57,10 @@ Available scopes:
 - phone: phone.
 - telegram: telegram_id.
 - offline_access: permits renewal when granted and the client supports refresh_token.
+
+Use a separate sandbox client ID for testing. Only the owner and accepted testers
+can authorize it. Sandbox clients receive synthetic values for granted scopes
+and a stable client-specific subject.
 
 Optional scopes can be declined. Claims with no value are omitted. A one-time
 grant does not issue a refresh token. Ongoing access requires explicit consent

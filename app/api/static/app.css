@@ -32,7 +32,7 @@ button.link { width:auto; min-height:32px; margin:2px 0 0; padding:0 8px; backgr
 body:has(.consent-screen) { background: #171717; }
 .consent-screen .logo { margin: 0 0 14px; font-size: 1.65rem; }
 .consent { display: flex; flex-direction: column; align-items: center; }
-.consent-account { margin: 0; font-size: .975rem; font-weight: 700; }
+
 .title { font-size: clamp(1.5rem, 6.5vw, 2.05rem); line-height: 1.1; margin: clamp(24px, 7vh, 54px) 0 8px; }
 .box h2 { color: var(--accent); }
 .trust { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: .85rem; font-weight: 600; }
@@ -77,3 +77,15 @@ body:has(.consent-screen) { background: #171717; }
 @media (prefers-reduced-motion: reduce) {
   input[type=text], input.code, .scope-check, .knob, .slide-fill, .slide-label { transition:none; }
 }
+
+
+.account { display:flex; align-items:center; gap:10px; margin:10px 0; text-align:left; }
+.account-photo { position:relative; display:grid; place-items:center; width:44px; height:44px; flex:none; overflow:hidden; border-radius:50%; background:#27364e; font-weight:750; }
+.account-photo img { position:absolute; inset:0; display:block; object-fit:cover; }
+.account-name { display:flex; flex-direction:column; }
+.account-name small { color:var(--muted); font-size:.8rem; }
+.client-icon { display:block; flex:none; margin:16px auto 0; object-fit:cover; border-radius:12px; }
+.client-icon:not([hidden]) + .title { margin-top:12px; }
+.signin-methods { display:flex; justify-content:center; flex-wrap:wrap; gap:10px 16px; margin:16px 0; font-size:.9rem; }
+.signin-methods a { display:inline-flex; align-items:center; min-height:34px; }
+.sandbox { color:var(--warn); font-size:.9rem; margin:12px 0 0; }

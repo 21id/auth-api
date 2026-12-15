@@ -4,11 +4,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from app.domain.user import UserView
-
-LOCKED_SCOPES = ("openid", "profile")
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +29,7 @@ _CLAIM_SOURCE: dict[str, str] = {
     "telegram_id": "telegram_id",
 }
 
-CATALOG: dict[str, ScopeSpec] = {
+DEFAULT_CATALOG: dict[str, ScopeSpec] = {
     spec.name: spec
     for spec in (
         ScopeSpec("openid", (), locked=True),
@@ -45,16 +43,34 @@ CATALOG: dict[str, ScopeSpec] = {
 }
 
 
+_SANDBOX_VALUES: dict[str, object] = {
+    "login": "teststudent",
+    "name": "Test",
+    "surname": "Student",
+    "campus": "Sandbox Campus",
+    "wave": "SANDBOX",
+    "parallel": "Sandbox",
+    "personal_email": "student@example.invalid",
+    "phone": "+12025550100",
+    "telegram_id": 0,
+}
+
+
 class ClaimsService:
-    def claims_for(self, user: UserView, scopes: Iterable[str]) -> dict[str, Any]:
+    def __init__(self, catalog: Mapping[str, ScopeSpec] = DEFAULT_CATALOG) -> None:
+        self.catalog = dict(catalog)
+
+    def claims_for(
+        self, user: UserView, scopes: Iterable[str], *, sandbox: bool = False
+    ) -> dict[str, Any]:
         """Claims for granted scopes; unknown scopes yield nothing, missing values are omitted."""
         claims: dict[str, Any] = {}
         for scope in scopes:
-            spec = CATALOG.get(scope)
+            spec = self.catalog.get(scope)
             if spec is None:
                 continue
             for claim in spec.claims:
-                value = getattr(user, _CLAIM_SOURCE[claim])
+                value = _SANDBOX_VALUES[claim] if sandbox else getattr(user, _CLAIM_SOURCE[claim])
                 if value is not None and value != "":
                     claims[claim] = value
         return claims
@@ -65,5 +81,5 @@ class ClaimsService:
         return [
             scope
             for scope in requested
-            if (spec := CATALOG.get(scope)) is not None and (spec.locked or scope in chosen)
+            if (spec := self.catalog.get(scope)) is not None and (spec.locked or scope in chosen)
         ]

@@ -73,6 +73,8 @@ services:
       MONGO_URI: mongodb://mongo:27017
       REDIS_URL: redis://redis:6379/0
       HYDRA_ADMIN_URL: http://hydra:4445
+      HYDRA_PUBLIC_URL: http://127.0.0.1:4444
+      PORTAL_ORIGIN: http://127.0.0.1:8000
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

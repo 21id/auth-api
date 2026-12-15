@@ -32,6 +32,9 @@ oidc:
   subject_identifiers:
     supported_types:
       - public
+      - pairwise
+    pairwise:
+      salt: "local-demo-only-pairwise-salt"
 
 oauth2:
   # Every client must use PKCE (S256), public or confidential.

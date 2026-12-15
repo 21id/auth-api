@@ -48,3 +48,9 @@ class AttemptState(BaseModel):
     expires_at: datetime
     tries_left: int = Field(ge=0)
     fallbacks: list[str] = Field(description="Method ids the student may switch to now.")
+
+
+class ScopeInfo(BaseModel):
+    id: str
+    label: str
+    required: bool

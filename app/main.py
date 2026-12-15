@@ -14,13 +14,14 @@ from redis.asyncio import Redis
 
 from app.api.deps import Services
 from app.api.problems import register_problem_handlers
-from app.api.routers import attempts, consent, device, health, login, logout, qr
+from app.api.routers import attempts, consent, device, health, login, logout, portal, qr, scopes
 from app.api.web import BASE, render
 from app.application.claims import ClaimsService
 from app.application.consent import ConsentService
 from app.application.device import DeviceService
 from app.application.login import LoginService
 from app.application.logout import LogoutService
+from app.application.portal import PortalLogin
 from app.application.qr import QRLogin
 from app.application.results import handle_result
 from app.config import Settings, get_settings
@@ -39,6 +40,7 @@ from app.infrastructure.mongo import (
     create_client,
     ensure_indexes,
 )
+from app.infrastructure.mongo_portal import MongoPortalRecords
 from app.infrastructure.redis_channel import RedisRequestPublisher, ResultsConsumer
 from app.infrastructure.redis_limiter import RedisAttemptLimiter
 from app.logging import configure_logging, request_id_var
@@ -70,14 +72,15 @@ def build_services(
     db: AsyncDatabase[dict[str, Any]],
     redis: Redis,
     http: httpx.AsyncClient,
-) -> tuple[Services, LoginService, bytes]:
+) -> tuple[Services, PortalLogin, QRLogin, bytes]:
     """Wire adapters into services; also returns what the results consumer needs."""
     secret = settings.auth_channel_secret.get_secret_value().encode()
     policy = settings.flow_policy
-    hydra = HydraAdminClient(http)
+    session_key = settings.session_secret.get_secret_value().encode()
+    hydra = HydraAdminClient(http, derive_key(session_key, b"sandbox-subject"))
     users = MongoUserRepository(db)
     audit = MongoAuditLog(db)
-    hash_key = derive_key(settings.session_secret.get_secret_value().encode(), b"otp")
+    hash_key = derive_key(session_key, b"otp")
     registry = MethodRegistry(
         [
             TelegramPushMethod(policy),
@@ -85,10 +88,12 @@ def build_services(
             EmailOtpMethod(policy, hash_key),
         ]
     )
+    attempts_repo = MongoAttemptRepository(db)
+    portal_records = MongoPortalRecords(db)
     login_service = LoginService(
         hydra=hydra,
         users=users,
-        attempts=MongoAttemptRepository(db),
+        attempts=attempts_repo,
         audit=audit,
         registry=registry,
         policy=policy,
@@ -106,11 +111,22 @@ def build_services(
             claims=ClaimsService(),
             remember=settings.remember_consent_seconds > 0,
             remember_for=settings.remember_consent_seconds,
+            sandbox_access=portal_records,
         ),
         device=DeviceService(hydra=hydra, audit=audit),
         logout=LogoutService(hydra=hydra),
     )
-    return services, login_service, secret
+    portal_login = PortalLogin(
+        portal_records,
+        hydra,
+        users,
+        audit,
+        attempts_repo,
+        remember=settings.remember_login,
+        remember_for=settings.remember_login_seconds,
+    )
+    qr_login = QRLogin(db["auth_qr"], hydra, users, audit)
+    return services, portal_login, qr_login, secret
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -126,11 +142,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             base_url=settings.hydra_admin_url, timeout=settings.hydra_timeout_seconds
         ) as http:
             await ensure_indexes(db, settings.attempt_retention_seconds)
-            services, login_service, secret = build_services(settings, db, redis, http)
-            records = db["auth_qr"]
-            app.state.qr = QRLogin(
-                records, HydraAdminClient(http), MongoUserRepository(db), MongoAuditLog(db)
-            )
+            services, portal_login, qr_login, secret = build_services(settings, db, redis, http)
+            app.state.portal_login = portal_login
+            app.state.qr = qr_login
             app.state.services = services
             app.state.mongo = mongo
             app.state.redis = redis
@@ -139,7 +153,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 stream=settings.results_stream,
                 group=settings.results_group,
                 consumer=settings.results_consumer,
-                handler=lambda raw: handle_result(login_service, secret, raw),
+                handler=lambda raw: handle_result(services.login, secret, raw),
             )
             task = asyncio.create_task(consumer.run(), name="auth-results-consumer")
             try:
@@ -205,6 +219,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         attempts.router,
         login.router,
         qr.router,
+        portal.router,
+        scopes.router,
         consent.router,
         device.router,
         logout.router,

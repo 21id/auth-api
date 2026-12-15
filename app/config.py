@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     results_consumer: str = "auth-api-1"
 
     hydra_admin_url: str = "http://127.0.0.1:4445"
+    hydra_public_url: str = "https://auth.21id.uz"
+    portal_origin: str = "https://app.21id.uz"
     hydra_timeout_seconds: float = Field(default=5.0, gt=0)
 
     # Signs CSRF tokens and OTP hashes. Independent from the channel secret.

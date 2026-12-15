@@ -63,6 +63,7 @@ def check_binding(attempt: Attempt, token: str | None) -> None:
 class LoginPrompt:
     login: LoginChallenge
     domain: str
+    user: UserView | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,9 +118,11 @@ class LoginService:
         self._remember_for = remember_for
         self._clock = clock
 
-    async def begin(self, challenge: str) -> LoginPrompt | SkipRedirect:
+    async def begin(
+        self, challenge: str, *, show_account: bool = False
+    ) -> LoginPrompt | SkipRedirect:
         login = await self._hydra.get_login(challenge)
-        if login.skip:
+        if login.skip and not show_account:
             url = await self._hydra.accept_login(
                 challenge,
                 subject=login.subject,
@@ -129,7 +132,27 @@ class LoginService:
                 remember_for=self._remember_for,
             )
             return SkipRedirect(url)
-        return LoginPrompt(login, client_domain(login.request_url, login.client))
+        user = await self._users.get_by_id(login.subject) if login.skip else None
+        return LoginPrompt(login, client_domain(login.request_url, login.client), user)
+
+    async def continue_remembered(self, challenge: str) -> str:
+        login = await self._hydra.get_login(challenge)
+        if not login.skip:
+            raise AttemptStateError
+        user = await self._require_user(login.subject)
+        if not user.is_verified:
+            raise UserNotVerifiedError
+        return await self._hydra.accept_login(
+            challenge,
+            subject=user.id,
+            amr=[],
+            acr="",
+            remember=self._remember,
+            remember_for=self._remember_for,
+        )
+
+    async def request_url(self, challenge: str) -> str:
+        return (await self._hydra.get_login(challenge)).request_url
 
     async def submit_login(
         self,

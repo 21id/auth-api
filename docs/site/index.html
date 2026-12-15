@@ -50,8 +50,9 @@
         data-client-id="YOUR_CLIENT_ID"
         data-redirect-uri="https://example.org/callback"
         data-scope="openid profile"&gt;&lt;/script&gt;</code></pre>
+        <p>Add <code>data-variant="2"</code> to put the 21ID logo on the right.</p>
         <p>The button starts an Authorization Code flow with S256 PKCE. It stores the verifier and state in the current tab until the redirect returns. Keep your callback on the same origin and in the same tab.</p>
-        <p>If your site uses a Content Security Policy, allow <code>https://app.21id.uz</code> in <code>script-src</code> and <code>style-src</code>, and <code>https://auth.21id.uz</code> in <code>connect-src</code>.</p>
+        <p>If your site uses a Content Security Policy, allow <code>https://app.21id.uz</code> in <code>script-src</code>, <code>style-src</code>, and <code>img-src</code>, and <code>https://auth.21id.uz</code> in <code>connect-src</code>.</p>
       </section>
 
       <section id="qr">
@@ -91,6 +92,7 @@
           </table>
         </div>
         <p>Request the scopes your app needs. Students can decline optional scopes. Missing profile values are omitted, and <code>sub</code> remains stable across Telegram account changes.</p>
+        <p>Use the separate sandbox client ID to test before approval. Only the app owner and accepted testers can authorize it. Sandbox grants return synthetic values for the scopes granted and a stable test subject unique to that client.</p>
         <p>One-time consent issues access for the current sign-in. If your client is enabled for <code>refresh_token</code> and the student selects <em>Allow ongoing access</em>, the <code>offline_access</code> grant lets your app refresh access. Students can revoke an application's access in the <a href="https://app.21id.uz/">21ID portal</a>.</p>
       </section>
 
