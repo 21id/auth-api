@@ -5,10 +5,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
+from app.application.hardware import Factor
 from app.application.login import hash_binding
 from app.domain.errors import AttemptLockedError, BindingError, NotFoundError, UserNotVerifiedError
 
 if TYPE_CHECKING:
+    from app.application.hardware import HardwareRecords
     from app.application.ports import HydraClient
     from app.domain.attempt import AttemptRepository, AuditLog
     from app.domain.user import UserRepository
@@ -22,6 +24,8 @@ class PortalHandoff:
     challenge: str
     subject: str
     method: str
+    browser: str = ""
+    credential_id: str = ""
 
 
 class PortalRecords(Protocol):
@@ -41,6 +45,7 @@ class PortalLogin:
     attempts: AttemptRepository | None = None
     remember: bool = False
     remember_for: int = 0
+    hardware: HardwareRecords | None = None
 
     async def bind(self, challenge: str, browser: str) -> None:
         await self.records.bind(
@@ -54,10 +59,19 @@ class PortalLogin:
         key = hash_binding(token)
         kind = "handoff"
         handoff = await self.records.handoff(key, datetime.now(UTC))
-        if not handoff or handoff.method not in {"telegram", "email", "face"}:
+        if not handoff or handoff.method not in {"telegram", "email", "face", "passkey", "id_card"}:
             raise NotFoundError(kind, "")
         binding = hash_binding(browser + handoff.challenge)
         if not await self.records.bound(binding, datetime.now(UTC)):
+            raise BindingError
+        if handoff.method in {"passkey", "id_card"} and (
+            not handoff.browser
+            or not secrets.compare_digest(binding, handoff.browser)
+            or not self.hardware
+            or not await self.hardware.active(
+                Factor(handoff.method, handoff.subject, handoff.credential_id)
+            )
+        ):
             raise BindingError
         if self.attempts and await self.attempts.has_locked(handoff.challenge):
             raise AttemptLockedError

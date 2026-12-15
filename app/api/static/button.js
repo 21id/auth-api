@@ -2,7 +2,7 @@
   "use strict";
 
   const script = document.currentScript;
-  const local = new URL(script.src).origin === "http://127.0.0.1:8765" &&
+  const local = ["http://localhost:8765", "http://127.0.0.1:8765"].includes(new URL(script.src).origin) &&
     location.origin === "http://127.0.0.1:9999";
   const issuer = local ? "http://127.0.0.1:4444" : "https://auth.21id.uz";
   const { clientId, redirectUri, scope = "openid profile", variant = "1" } = script.dataset;

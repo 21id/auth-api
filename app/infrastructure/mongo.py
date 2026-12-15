@@ -178,6 +178,8 @@ class MongoAuditLog:
 
 async def ensure_indexes(db: AsyncDatabase[dict[str, Any]], retention_seconds: int) -> None:
     await db.auth_portal_bindings.create_index("expires_at", expireAfterSeconds=0)
+    await db.auth_hardware_ceremonies.create_index("expires_at", expireAfterSeconds=0)
+    await db.auth_passkeys.create_index([("subject", 1), ("revoked_at", 1), ("created_at", -1)])
     records = db["auth_qr"]
     await records.create_index("expires_at", expireAfterSeconds=0)
     await records.create_index("browser", unique=True)

@@ -30,7 +30,13 @@ class MongoPortalRecords:
     async def handoff(self, key: str, now: datetime) -> PortalHandoff | None:
         doc = await self._db.web_handoffs.find_one({"_id": key, "expires_at": {"$gt": now}})
         if doc:
-            return PortalHandoff(doc["challenge"], str(doc["subject"]), doc["method"])
+            return PortalHandoff(
+                doc["challenge"],
+                str(doc["subject"]),
+                doc["method"],
+                doc.get("browser", ""),
+                doc.get("credential_id", ""),
+            )
         return None
 
     async def consume(self, key: str, now: datetime) -> bool:

@@ -66,6 +66,18 @@ services:
       timeout: 3s
       retries: 10
 
+  vault:
+    profiles: ["hardware"]
+    image: hashicorp/vault:1.21.4@sha256:4e33b126a59c0c333b76fb4e894722462659a6bec7c48c9ee8cea56fccfd2569
+    command: ["server"]
+    environment:
+      SKIP_SETCAP: "1"
+    ports:
+      - "127.0.0.1:8200:8200"
+    volumes:
+      - ./examples/local/vault/21id.hcl:/vault/config/21id.hcl:ro
+      - vaultdata:/vault/file
+
   app:
     build: .
     environment:
@@ -89,3 +101,4 @@ volumes:
   hydra-pgdata:
   mongodata:
   redisdata:
+  vaultdata:

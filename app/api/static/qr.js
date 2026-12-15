@@ -22,7 +22,7 @@
       const until = Date.now() + entry.expires_in * 1000;
       image.src = entry.image;
       image.hidden = false;
-      if (location.origin === "http://127.0.0.1:8765" && entry.demo_link) {
+      if (["http://localhost:8765", "http://127.0.0.1:8765"].includes(location.origin) && entry.demo_link) {
         shortcut = document.createElement("a");
         shortcut.href = entry.demo_link;
         shortcut.textContent = "Demo · Approve in a second tab ↗";

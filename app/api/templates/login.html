@@ -36,6 +36,8 @@
 <nav class="signin-methods" aria-label="{{ t('try_another') }}">
   <a href="{{ portal_links.email }}">{{ t("signin_email") }}</a>
   <a href="{{ portal_links.face }}">{{ t("signin_face") }}</a>
+  {% if portal_links.passkey %}<a href="{{ portal_links.passkey }}">{{ t("signin_passkey") }}</a>{% endif %}
+  {% if portal_links.id_card %}<a href="{{ portal_links.id_card }}">{{ t("signin_id_card") }}</a>{% endif %}
   <a href="{{ portal_links.telegram }}">{{ t("signin_portal") }}</a>
 </nav>
 {% endif %}

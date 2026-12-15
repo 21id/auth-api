@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -38,6 +39,13 @@ class Settings(BaseSettings):
     hydra_public_url: str = "https://auth.21id.uz"
     portal_origin: str = "https://app.21id.uz"
     hydra_timeout_seconds: float = Field(default=5.0, gt=0)
+
+    # Internal bridges. An empty token disables the corresponding endpoint.
+    hardware_portal_token: SecretStr = SecretStr("")
+    hardware_reader_token: SecretStr = SecretStr("")
+    hardware_vault_url: str = ""
+    hardware_vault_token: SecretStr = SecretStr("")
+    hardware_vault_mount: str = Field(default="secret", pattern=r"^[a-zA-Z0-9_-]+$")
 
     # Signs CSRF tokens and OTP hashes. Independent from the channel secret.
     session_secret: SecretStr = SecretStr(_DEV_SESSION_SECRET)
@@ -109,7 +117,42 @@ class Settings(BaseSettings):
         if self.auth_channel_secret.get_secret_value() == self.session_secret.get_secret_value():
             msg = "auth_channel_secret and session_secret must differ"
             raise ValueError(msg)
+        self._check_hardware()
         return self
+
+    def _check_hardware(self) -> None:
+        portal = self.hardware_portal_token.get_secret_value()
+        reader = self.hardware_reader_token.get_secret_value()
+        vault = self.hardware_vault_token.get_secret_value()
+        if len({value for value in (portal, reader, vault) if value}) != sum(
+            bool(value) for value in (portal, reader, vault)
+        ):
+            msg = "hardware credentials must be independent"
+            raise ValueError(msg)
+        if any(value and len(value.encode()) < MIN_SECRET_BYTES for value in (portal, reader)):
+            msg = "hardware portal and reader tokens must be at least 32 bytes"
+            raise ValueError(msg)
+        if bool(vault) != bool(self.hardware_vault_url) or (reader and not (portal and vault)):
+            msg = "hardware reader requires an enabled portal and Vault"
+            raise ValueError(msg)
+        if portal:
+            self._hardware_origin(self.portal_origin)
+        if vault:
+            self._hardware_origin(self.hardware_vault_url)
+
+    def _hardware_origin(self, origin: str) -> None:
+        parsed = urlsplit(origin)
+        loopback = not self.cookie_secure and parsed.hostname in {"127.0.0.1", "::1", "localhost"}
+        if (
+            not parsed.hostname
+            or parsed.username is not None
+            or parsed.path
+            or parsed.query
+            or parsed.fragment
+            or (parsed.scheme != "https" and not (loopback and parsed.scheme == "http"))
+        ):
+            msg = "hardware origin must be HTTPS or an explicit local loopback origin"
+            raise ValueError(msg)
 
 
 @lru_cache

@@ -4,14 +4,16 @@ import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
+from app.application.hardware import Factor
 from app.application.ports import client_domain
-from app.domain.errors import UserNotVerifiedError
+from app.domain.errors import AttemptLockedError, BindingError, UserNotVerifiedError
 
 if TYPE_CHECKING:
+    from app.application.hardware import FactorMethod, HardwareRecords
     from app.application.ports import HydraClient
-    from app.domain.attempt import AuditLog
+    from app.domain.attempt import AttemptRepository, AuditLog
     from app.domain.user import UserRepository
 
 LIFETIME = 120
@@ -35,6 +37,8 @@ class QRLogin:
     hydra: HydraClient
     users: UserRepository
     audit: AuditLog
+    hardware: HardwareRecords | None = None
+    attempts: AttemptRepository | None = None
 
     async def issue(self, challenge: str, browser: str) -> tuple[str, str] | None:
         login = await self.hydra.get_login(challenge)
@@ -71,10 +75,25 @@ class QRLogin:
         if record["state"] == "denied":
             return {"status": "denied"}
         user = await self.users.get_by_id(record["subject"])
-        if not user or not user.is_verified or user.telegram_id != record["telegram_id"]:
+        if not user or not user.is_verified:
+            raise UserNotVerifiedError
+        if self.attempts and await self.attempts.has_locked(record["challenge"]):
+            raise AttemptLockedError
+        method = record.get("method")
+        if method in {"passkey", "id_card"}:
+            if not self.hardware or not await self.hardware.active(
+                Factor(cast("FactorMethod", method), user.id, record.get("credential_id", ""))
+            ):
+                raise BindingError
+        elif method is not None or user.telegram_id != record["telegram_id"]:
             raise UserNotVerifiedError
         url = await self.hydra.accept_login(
-            record["challenge"], subject=user.id, amr=["qr"], acr="", remember=False, remember_for=0
+            record["challenge"],
+            subject=user.id,
+            amr=["qr", method] if method else ["qr"],
+            acr="",
+            remember=False,
+            remember_for=0,
         )
         await self.audit.record("login.qr", user_id=user.id)
         return {"status": "approved", "redirect": url}

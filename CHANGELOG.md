@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Device passkeys with user verification, registration, history, revocation, and browser-bound OAuth and QR sign-in.
+- Vault-backed key provisioning for 21ID Original cards and challenge-response sign-in through an authorized MIFARE Ultralight C reader.
 - Browser-bound student portal sign-in with school email or Face ID, including students without linked Telegram.
 - Sandbox OAuth clients with tester access checks, synthetic scoped claims, and client-specific OIDC subjects.
 - A shared permission catalog for consent and developer app registration.
@@ -27,6 +29,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Applied saved portal name, surname, and phone values to new OAuth grants.
 
 ### Fixed
+- Seeded Campus Atlas with its approved redirect and scopes and enabled demo administration for the synthetic student.
 - Built OTP redirects from the stored attempt and wrote canonical locale codes to cookies.
 
 ### Removed

@@ -6,6 +6,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, Request, Response
@@ -14,11 +15,23 @@ from redis.asyncio import Redis
 
 from app.api.deps import Services
 from app.api.problems import register_problem_handlers
-from app.api.routers import attempts, consent, device, health, login, logout, portal, qr, scopes
+from app.api.routers import (
+    attempts,
+    consent,
+    device,
+    hardware,
+    health,
+    login,
+    logout,
+    portal,
+    qr,
+    scopes,
+)
 from app.api.web import BASE, render
 from app.application.claims import ClaimsService
 from app.application.consent import ConsentService
 from app.application.device import DeviceService
+from app.application.hardware import Hardware
 from app.application.login import LoginService
 from app.application.logout import LogoutService
 from app.application.portal import PortalLogin
@@ -32,6 +45,7 @@ from app.domain.methods import (
     TelegramPushMethod,
 )
 from app.domain.signing import derive_key
+from app.infrastructure.hardware_cards import UltralightC, VaultCardKeys
 from app.infrastructure.hydra import HydraAdminClient
 from app.infrastructure.mongo import (
     MongoAttemptRepository,
@@ -40,9 +54,11 @@ from app.infrastructure.mongo import (
     create_client,
     ensure_indexes,
 )
+from app.infrastructure.mongo_hardware import MongoHardwareRecords
 from app.infrastructure.mongo_portal import MongoPortalRecords
 from app.infrastructure.redis_channel import RedisRequestPublisher, ResultsConsumer
 from app.infrastructure.redis_limiter import RedisAttemptLimiter
+from app.infrastructure.webauthn import PasskeyWebAuthn
 from app.logging import configure_logging, request_id_var
 
 if TYPE_CHECKING:
@@ -72,7 +88,8 @@ def build_services(
     db: AsyncDatabase[dict[str, Any]],
     redis: Redis,
     http: httpx.AsyncClient,
-) -> tuple[Services, PortalLogin, QRLogin, bytes]:
+    vault: httpx.AsyncClient | None = None,
+) -> tuple[Services, PortalLogin, QRLogin, Hardware | None, bytes]:
     """Wire adapters into services; also returns what the results consumer needs."""
     secret = settings.auth_channel_secret.get_secret_value().encode()
     policy = settings.flow_policy
@@ -90,6 +107,19 @@ def build_services(
     )
     attempts_repo = MongoAttemptRepository(db)
     portal_records = MongoPortalRecords(db)
+    hardware_records = MongoHardwareRecords(db)
+    hardware_service = None
+    if settings.hardware_portal_token:
+        hardware_service = Hardware(
+            hardware_records,
+            users,
+            audit,
+            PasskeyWebAuthn(
+                urlsplit(settings.portal_origin).hostname or "", settings.portal_origin
+            ),
+            VaultCardKeys(vault, settings.hardware_vault_mount) if vault else None,
+            UltralightC() if settings.hardware_reader_token else None,
+        )
     login_service = LoginService(
         hydra=hydra,
         users=users,
@@ -124,9 +154,10 @@ def build_services(
         attempts_repo,
         remember=settings.remember_login,
         remember_for=settings.remember_login_seconds,
+        hardware=hardware_records if hardware_service else None,
     )
-    qr_login = QRLogin(db["auth_qr"], hydra, users, audit)
-    return services, portal_login, qr_login, secret
+    qr_login = QRLogin(db["auth_qr"], hydra, users, audit, portal_login.hardware, attempts_repo)
+    return services, portal_login, qr_login, hardware_service, secret
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -138,13 +169,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         mongo = create_client(settings.mongo_uri)
         redis = Redis.from_url(settings.redis_url, decode_responses=True)
         db = mongo[settings.mongo_db_name]
-        async with httpx.AsyncClient(
-            base_url=settings.hydra_admin_url, timeout=settings.hydra_timeout_seconds
-        ) as http:
+        async with (
+            httpx.AsyncClient(
+                base_url=settings.hydra_admin_url, timeout=settings.hydra_timeout_seconds
+            ) as http,
+            httpx.AsyncClient(
+                base_url=settings.hardware_vault_url,
+                headers={"X-Vault-Token": settings.hardware_vault_token.get_secret_value()},
+                trust_env=False,
+            ) as vault,
+        ):
             await ensure_indexes(db, settings.attempt_retention_seconds)
-            services, portal_login, qr_login, secret = build_services(settings, db, redis, http)
+            services, portal_login, qr_login, hardware_service, secret = build_services(
+                settings, db, redis, http, vault if settings.hardware_vault_url else None
+            )
             app.state.portal_login = portal_login
             app.state.qr = qr_login
+            app.state.hardware = hardware_service
             app.state.services = services
             app.state.mongo = mongo
             app.state.redis = redis
@@ -219,6 +260,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         attempts.router,
         login.router,
         qr.router,
+        hardware.router,
         portal.router,
         scopes.router,
         consent.router,

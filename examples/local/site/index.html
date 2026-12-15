@@ -11,8 +11,8 @@
 <h1>Find your campus.</h1>
 <p id="intro">Sign in with your 21ID to see the student information shared with this website.</p>
 <dl hidden></dl>
-<script defer src="http://127.0.0.1:8765/auth/static/button.js" data-client-id="00000000-0000-4000-8000-000000000021" data-redirect-uri="http://127.0.0.1:9999/" data-scope="openid profile s21:campus email"></script>
-<footer>Synthetic student account · No real student data<br><a href="http://127.0.0.1:8765/" target="_blank" rel="noopener">Open student portal ↗</a></footer>
+<script defer src="http://localhost:8765/auth/static/button.js" data-client-id="00000000-0000-4000-8000-000000000021" data-redirect-uri="http://127.0.0.1:9999/" data-scope="openid profile s21:campus email"></script>
+<footer>Synthetic student account · No real student data<br><a href="http://localhost:8765/" target="_blank" rel="noopener">Open student portal ↗</a></footer>
 </main>
 <script>
 window.addEventListener("21id:success",({detail:{userinfo}})=>{

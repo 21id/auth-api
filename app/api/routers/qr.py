@@ -3,7 +3,7 @@ from typing import Annotated
 import segno
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
-from app.api.web import CSRF_COOKIE, require_csrf
+from app.api.web import CSRF_COOKIE, require_csrf, settings_of
 from app.application.qr import LIFETIME, QRLogin
 
 router = APIRouter(prefix="/qr", include_in_schema=False, dependencies=[Depends(require_csrf)])
@@ -19,7 +19,7 @@ async def issue(
         raise HTTPException(409, "Login already completed")
     token, poll = pair
     demo = getattr(request.app.state, "synthetic_demo", False)
-    origin = "http://127.0.0.1:8765" if demo else "https://app.21id.uz"
+    origin = settings_of(request).portal_origin
     link = f"{origin}/scan#{token}"
     code = segno.make_qr(link, error="m")
     return {

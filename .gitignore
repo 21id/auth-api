@@ -16,3 +16,4 @@ build/
 .vscode/
 temp-*
 .codegraph/
+examples/local/.vault-local/

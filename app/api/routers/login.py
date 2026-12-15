@@ -44,6 +44,7 @@ async def _prompt_page(
     request: Request, prompt: LoginPrompt, *, error: str = "", value: str = ""
 ) -> Response:
     user = prompt.user
+    settings = settings_of(request)
     response = render(
         request,
         "login.html",
@@ -51,7 +52,12 @@ async def _prompt_page(
         client_id=prompt.login.client.id,
         client_name=prompt.login.client.name,
         icon=client_icon(prompt.login.client.id),
-        portal_links=signin_links(prompt.login.challenge, prompt.login.request_url),
+        portal_links=signin_links(
+            prompt.login.challenge,
+            prompt.login.request_url,
+            passkey=bool(settings.hardware_portal_token),
+            id_card=bool(settings.hardware_reader_token),
+        ),
         remembered=prompt.login.skip,
         user=user,
         photo=await photo_of(request, user.id) if user else "",

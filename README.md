@@ -3,7 +3,7 @@
 OAuth 2.0 / OpenID Connect login and consent service for [21ID](https://github.com/), the School 21 student identity.
 [Ory Hydra](https://www.ory.sh/hydra/) is the OAuth/OIDC server; this FastAPI service implements its login, consent, logout and device-verification handlers. The bot and student portal share the 21ID student records and this service reads them.
 
-- Login with Telegram, QR, a school email code, or Face ID through the student portal. Students who verify in the portal can continue without linking Telegram.
+- Login with Telegram, QR, a school email code, or Face ID through the student portal. Optional hardware methods support passkeys and 21ID Original cards.
 - Anonymous device sign-in: RFC 8628 device grant with a QR code, 120 s code lifetime.
 - Read-only scopes: `openid`, `profile` (login, name, surname), `s21:campus` (campus, wave, parallel), `email` (personal e-mail), `phone`, `telegram` (Telegram ID). Public `sub` is the user's Mongo `_id` in hex. `offline_access` is optional and allows ongoing access when the student explicitly grants it.
 - The bot talks to this service over Redis streams, HMAC-signed: [`docs/contracts/bot-auth-channel.md`](docs/contracts/bot-auth-channel.md).
@@ -57,6 +57,8 @@ For local use, register a client through Hydra's private admin API at `http://12
 ## Configuration
 
 See [`.env.example`](.env.example) for environment variables. Set `HYDRA_PUBLIC_URL` to Hydra's public issuer and `PORTAL_ORIGIN` to the student portal origin. `AUTH_CHANNEL_SECRET` and `SESSION_SECRET` must each be at least 32 bytes in staging and production. Rotating `SESSION_SECRET` changes sandbox subjects.
+
+See the [hardware authentication contract](docs/contracts/hardware-auth.md) for optional passkey and card settings, private routes, storage access, and reader integration.
 
 ## Production routing
 

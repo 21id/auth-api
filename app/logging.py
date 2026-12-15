@@ -41,3 +41,4 @@ def configure_logging(level: str) -> None:
         logger.propagate = True
     # Access logs are emitted by the request middleware with request ids.
     logging.getLogger("uvicorn.access").disabled = True
+    logging.getLogger("fido2.server").setLevel(logging.WARNING)
