@@ -130,6 +130,7 @@ app = FastAPI(docs_url=None, openapi_url=None)
 app.add_middleware(PortalRoutes)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
 app.state.synthetic_demo = True
+app.state.db = db
 app.state.settings = Settings(
     _env_file=None, environment="test", session_secret=secrets.token_hex(32)
 )
@@ -180,7 +181,7 @@ async def accept(login_challenge: Annotated[str, Form()]) -> RedirectResponse:
 async def page(request: Request, path: str) -> FileResponse:
     file = path if path in {"21.svg", "card-front.svg", "card-back.svg"} else "index.html"
     response = FileResponse(DIST / file)
-    if not request.cookies.get(sessions.COOKIE):
+    if not sessions.session(request):
         secret = secrets.token_urlsafe(32)
         db.web_devices.insert_one(
             {
@@ -193,7 +194,7 @@ async def page(request: Request, path: str) -> FileResponse:
                 "expires": datetime.now(UTC) + timedelta(days=1),
             }
         )
-        response.set_cookie(sessions.COOKIE, secret, httponly=True, samesite="lax")
+        response.set_cookie(sessions.COOKIE, secret, secure=True, httponly=True, samesite="lax")
     return response
 
 
