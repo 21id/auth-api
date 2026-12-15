@@ -33,6 +33,7 @@ class PortalRecords(Protocol):
     async def bound(self, key: str, now: datetime) -> bool: ...
     async def handoff(self, key: str, now: datetime) -> PortalHandoff | None: ...
     async def consume(self, key: str, now: datetime) -> bool: ...
+    async def active_face(self, subject: str, credential_id: str) -> bool: ...
     async def photo(self, key: str, subject: str, expires_at: datetime) -> bool: ...
 
 
@@ -84,6 +85,10 @@ class PortalLogin:
             raise UserNotVerifiedError
         if not await self.records.consume(key, datetime.now(UTC)):
             raise NotFoundError(kind, "")
+        if handoff.method == "face" and not await self.records.active_face(
+            handoff.subject, handoff.credential_id
+        ):
+            raise BindingError
         url = await self.hydra.accept_login(
             handoff.challenge,
             subject=user.id,

@@ -11,6 +11,8 @@ if TYPE_CHECKING:
 
     from pymongo.asynchronous.database import AsyncDatabase
 
+MAX_GENERATION_DIGITS = 19
+
 
 class MongoPortalRecords:
     def __init__(self, db: AsyncDatabase[dict[str, Any]]) -> None:
@@ -42,6 +44,29 @@ class MongoPortalRecords:
     async def consume(self, key: str, now: datetime) -> bool:
         result = await self._db.web_handoffs.delete_one({"_id": key, "expires_at": {"$gt": now}})
         return result.deleted_count == 1
+
+    async def active_face(self, subject: str, credential_id: str) -> bool:
+        if (
+            not ObjectId.is_valid(subject)
+            or len(credential_id) > MAX_GENERATION_DIGITS
+            or not credential_id.isascii()
+            or not credential_id.isdecimal()
+        ):
+            return False
+        generation = int(credential_id)
+        if not 0 < generation < 2**63:
+            return False
+        return (
+            await self._db.web_profiles.find_one(
+                {
+                    "_id": ObjectId(subject),
+                    "face_generation": generation,
+                    "face_reference": {"$exists": True},
+                },
+                {"_id": 1},
+            )
+            is not None
+        )
 
     async def photo(self, key: str, subject: str, expires_at: datetime) -> bool:
         oid = ObjectId(subject)

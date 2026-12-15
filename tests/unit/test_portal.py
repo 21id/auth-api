@@ -60,3 +60,29 @@ async def test_unbound_portal_requests_leave_handoff_untouched(world: World) -> 
     with pytest.raises(BindingError):
         await service.complete("token", None)
     records.handoff.assert_not_awaited()
+
+
+@pytest.mark.parametrize("active", [False, True])
+async def test_face_handoff_rechecks_enrollment_after_consumption(
+    world: World, *, active: bool
+) -> None:
+    records = AsyncMock()
+    records.handoff.return_value = PortalHandoff("lc", STUDENT.id, "face", credential_id="2")
+    records.bound.return_value = True
+    records.consume.return_value = True
+
+    async def active_face(subject: str, credential_id: str) -> bool:
+        records.consume.assert_awaited_once()
+        assert subject == STUDENT.id
+        assert credential_id == "2"
+        return active
+
+    records.active_face.side_effect = active_face
+    service = PortalLogin(records, world.hydra, world.users, world.audit)
+    if active:
+        await service.complete("token", "browser")
+        assert world.hydra.calls[-1][1]["amr"] == ["face"]
+    else:
+        with pytest.raises(BindingError):
+            await service.complete("token", "browser")
+        assert not world.hydra.calls
