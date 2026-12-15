@@ -1,0 +1,57 @@
+# Local/dev Ory Hydra config (v26.2.0). Production values come from the environment/secret store.
+serve:
+  public:
+    port: 4444
+    host: 127.0.0.1
+    cors:
+      enabled: true
+      # A nonempty global list enables per-client allowed_cors_origins without a wildcard.
+      allowed_origins: [http://127.0.0.1:9999]
+      allowed_methods: [GET, POST]
+      allowed_headers: [Authorization, Content-Type]
+      allow_credentials: false
+      options_passthrough: true
+  admin:
+    port: 4445
+    host: 127.0.0.1
+
+urls:
+  self:
+    issuer: http://127.0.0.1:4444
+    public: http://127.0.0.1:4444
+    admin: http://127.0.0.1:4445
+  login: http://127.0.0.1:8765/auth/login
+  consent: http://127.0.0.1:8765/auth/consent
+  logout: http://127.0.0.1:8765/auth/logout
+  device:
+    verification: http://127.0.0.1:8765/auth/device
+    success: http://127.0.0.1:8765/auth/device/success
+
+strategies:
+  access_token: opaque
+
+oidc:
+  subject_identifiers:
+    supported_types:
+      - public
+
+oauth2:
+  # Every client must use PKCE (S256), public or confidential.
+  pkce:
+    enforced: true
+    enforced_for_public_clients: true
+  device_authorization:
+    token_polling_interval: 5s
+
+ttl:
+  login_consent_request: 15m
+  access_token: 1h
+  refresh_token: 720h
+  id_token: 1h
+  auth_code: 10m
+  # RFC 8628 user code lifetime for the QR / device sign-in.
+  device_user_code: 120s
+
+log:
+  level: info
+  format: json

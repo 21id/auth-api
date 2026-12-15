@@ -70,3 +70,12 @@ application's access from the 21ID portal.
 The login, consent, device, and logout pages run under https://app.21id.uz/auth.
 The service JSON schema documents its browser-bound status endpoint and health
 probes. Third-party apps integrate through the OIDC issuer or the embed script.
+
+## QR login
+
+Start the standard button flow and choose QR on the hosted login page.
+The student portal scans the code and approves or denies the second device.
+The original browser polls every two seconds and proceeds to consent after approval.
+The code expires after 120 seconds. Relying parties receive the normal OAuth callback.
+Never collect QR contents or polling credentials on the relying party.
+The Secure application badge requires a separate operator review.

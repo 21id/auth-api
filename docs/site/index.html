@@ -32,6 +32,7 @@
       <nav aria-label="On this page">
         <a href="#quickstart">Quickstart</a>
         <a href="#events">Browser events</a>
+        <a href="#qr">QR sign-in</a>
         <a href="#scopes">Scopes and consent</a>
         <a href="#oidc">OpenID Connect</a>
         <a href="#service">Service API</a>
@@ -51,6 +52,13 @@
         data-scope="openid profile"&gt;&lt;/script&gt;</code></pre>
         <p>The button starts an Authorization Code flow with S256 PKCE. It stores the verifier and state in the current tab until the redirect returns. Keep your callback on the same origin and in the same tab.</p>
         <p>If your site uses a Content Security Policy, allow <code>https://app.21id.uz</code> in <code>script-src</code> and <code>style-src</code>, and <code>https://auth.21id.uz</code> in <code>connect-src</code>.</p>
+      </section>
+
+      <section id="qr">
+        <h2>Sign in on another device</h2>
+        <p>Use the same button. On the 21ID login page, choose Sign in with QR. Open the scanner in the student portal, check the application and domain, then approve or deny. The QR expires after two minutes. Only approve codes you requested on your own device.</p>
+        <p>The original tab checks the decision every two seconds. After approval, review permissions there. Your site receives the usual authorization code and completes PKCE. No webhook or additional secret is required.</p>
+        <p>The green Secure application badge means the operator recorded a code review. Registering a domain alone does not grant the badge.</p>
       </section>
 
       <section id="events">

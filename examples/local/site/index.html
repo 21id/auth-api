@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Campus Atlas · 21ID demo</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#f2f7fc;color:#122445;font:16px/1.55 system-ui;min-height:100svh;display:grid;place-items:center;padding:24px}main{width:min(100%,520px);padding:clamp(24px,6vw,48px);border-radius:30px;background:white;box-shadow:0 20px 70px #19366910}header{display:flex;align-items:center;gap:12px;font-weight:750}header span{margin-left:auto;color:#467095;font-size:12px;letter-spacing:.08em}svg{background:#0C8CE9;padding:9px;border-radius:14px}h1{font-size:clamp(32px,6vw,44px);letter-spacing:-.055em;line-height:1.06;margin:42px 0 18px}p{color:#526886;margin:0 0 26px}footer{font-size:13px;color:#627897;margin-top:30px;border-top:1px solid #e2ecf5;padding-top:18px}dt{font-size:13px;color:#526886}dd{margin:0 0 10px;overflow-wrap:anywhere}a{color:#076ebc}
+</style>
+<main>
+<header><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="m2 18 10-15 10 15-10-4zM12 3v11"/></svg>Campus Atlas<span>LOCAL DEMO</span></header>
+<h1>Find your campus.</h1>
+<p id="intro">Sign in with your 21ID to see the student information shared with this website.</p>
+<dl hidden></dl>
+<script defer src="http://127.0.0.1:8765/auth/static/button.js" data-client-id="00000000-0000-4000-8000-000000000021" data-redirect-uri="http://127.0.0.1:9999/" data-scope="openid profile s21:campus email"></script>
+<footer>Synthetic student account · No real student data<br><a href="http://127.0.0.1:8765/" target="_blank" rel="noopener">Open student portal ↗</a></footer>
+</main>
+<script>
+window.addEventListener("21id:success",({detail:{userinfo}})=>{
+  document.querySelector("h1").textContent="Welcome, "+(userinfo.name || userinfo.login || "student")+".";
+  document.querySelector("#intro").textContent="21ID shared the following information with Campus Atlas.";
+  const list=document.querySelector("dl");
+  list.hidden=false;
+  for(const [field,label] of Object.entries({login:"Nickname",name:"Given name",surname:"Surname",campus:"Campus",wave:"Wave",personal_email:"Email",sub:"21ID subject"})){
+    if(!userinfo[field])continue;
+    const key=document.createElement("dt"), value=document.createElement("dd");
+    key.textContent=label;value.textContent=userinfo[field];list.append(key,value);
+  }
+});
+</script>
+</html>

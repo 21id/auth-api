@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Added two-minute QR sign-in with browser-bound polling, the Campus Atlas demo and a separate code-review badge.
+- Updated mobile consent, accessible scope controls and the hosted blue button. Handle scope in Hydra callbacks.
 - Embeddable Auth with 21ID button for registered HTTPS origins, using S256 PKCE.
 - Optional ongoing OAuth access with explicit consent to `offline_access`.
 - Added a coarse browser and operating system label to the authorization audit.
