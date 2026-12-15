@@ -5,7 +5,7 @@
   const local = new URL(script.src).origin === "http://127.0.0.1:8765" &&
     location.origin === "http://127.0.0.1:9999";
   const issuer = local ? "http://127.0.0.1:4444" : "https://auth.21id.uz";
-  const { clientId, redirectUri, scope = "openid profile" } = script.dataset;
+  const { clientId, redirectUri, scope = "openid profile", variant = "1" } = script.dataset;
   const callbackParameters = ["code", "scope", "state", "iss", "session_state", "error", "error_description", "error_uri"];
   const maxAge = 15 * 60 * 1000;
 
@@ -39,8 +39,9 @@
 
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "id21-sign-in";
-  button.textContent = "Auth with 21ID";
+  button.className = "id21-sign-in" + (variant === "2" ? " id21-sign-in-2" : "");
+  button.setAttribute("aria-label", "Sign in with 21ID");
+  button.textContent = "Sign in with 21ID";
 
   const status = document.createElement("span");
   status.className = "id21-sign-in-status";

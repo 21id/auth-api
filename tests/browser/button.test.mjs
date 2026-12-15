@@ -9,12 +9,12 @@ const source = readFileSync(new URL("../../app/api/static/button.js", import.met
 const clientId = "00000000-0000-4000-8000-000000000001";
 const redirectUri = "https://example.org/callback?z=2&a=1";
 
-function load(url, storage = new Map(), fetch = () => assert.fail("unexpected request")) {
+function load(url, storage = new Map(), fetch = () => assert.fail("unexpected request"), variant) {
   const events = [];
   const script = {
     src: "https://app.21id.uz/auth/static/button.js",
-    dataset: { clientId, redirectUri },
-    after() {},
+    dataset: { clientId, redirectUri, variant },
+    after(button) { browser.button = button; },
   };
   const location = new URL(url);
   const browser = {
@@ -95,4 +95,14 @@ test("a callback without matching state makes no token request", () => {
   const browser = load("https://example.org/callback?a=1&code=example&scope=openid+profile&state=unexpected&z=2");
   assert.equal(browser.events[0].type, "21id:error");
   assert.equal(browser.events[0].detail.code, "state_mismatch");
+});
+
+
+test("renders both sign-in button variants with the same accessible label", () => {
+  const standard = load("https://example.org/login");
+  assert.equal(standard.button.className, "id21-sign-in");
+  assert.equal(standard.button.textContent, "Sign in with 21ID");
+  const compact = load("https://example.org/login", undefined, undefined, "2");
+  assert.equal(compact.button.className, "id21-sign-in id21-sign-in-2");
+  assert.equal(compact.button.textContent, "Sign in with 21ID");
 });
