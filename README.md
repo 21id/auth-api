@@ -1,6 +1,6 @@
 # 21ID auth-api
 
-OAuth 2.0 / OpenID Connect login and consent service for [21ID](https://github.com/), the School 21 student identity.
+OAuth 2.0 / OpenID Connect login and consent service for [21ID](https://github.com/21id), the School 21 student identity.
 [Ory Hydra](https://www.ory.sh/hydra/) is the OAuth/OIDC server; this FastAPI service implements its login, consent, logout and device-verification handlers. The bot and student portal share the 21ID student records and this service reads them.
 
 - Login with Telegram, QR, a school email code, or Face ID through the student portal. Optional hardware methods support passkeys and 21ID Original cards.
@@ -48,6 +48,7 @@ For local use, register a client through Hydra's private admin API at `http://12
 | `GET/POST /auth/consent` | Choose permissions, cancel, or change accounts |
 | `POST /auth/portal/complete` | Finish verification in the browser that started the OAuth request |
 | `GET /auth/scopes` | Available permissions with localized labels and required flags |
+| `POST /auth/qr/issue`, `/auth/qr/poll` | Timed QR sign-in: issue a code, poll its status |
 | `GET/POST /auth/device`, `/auth/device/success` | RFC 8628 verification page |
 | `GET/POST /auth/logout` | Hydra logout handler |
 | `GET /health`, `/health/ready` | Liveness / readiness (Mongo, Redis, Hydra) |
@@ -107,6 +108,14 @@ node --test tests/browser/*.test.mjs
 
 Tests use in-memory fakes; no Docker needed. Stack: uv, ruff (`select=ALL`), ty, pytest. See [`AGENTS.md`](AGENTS.md).
 
+## Timed QR sign-in
+
+On a Hydra login challenge the original browser can POST form fields challenge and csrf_token to /auth/qr/issue. It receives a PNG data URI, expires_in (120 seconds), and an independent poll secret. POST poll and csrf_token to /auth/qr/poll every two seconds in the same browser. Responses have status pending, denied, expired, or approved with the Hydra redirect. Regenerating invalidates the previous scan and poll keys. A terminal result can be consumed once.
+
+The QR URL stores only the scan secret in a fragment. The portal presents the registered app, redirect domain and requested scopes before the student decides. Both services need the same Mongo database. Auth creates auth_qr indexes at startup. Grant the portal find and update on auth_qr. The TTL index cleans up expired records, and the services check the deadline independently. Do not log QR values, cookies, challenge URLs, poll requests or form bodies.
+
+See [Campus Atlas](examples/local/README.md) for the loopback demo.
+
 ## Security
 
 Report vulnerabilities per [`SECURITY.md`](SECURITY.md). Pages send a strict CSP (`frame-ancestors 'none'`), standard POST forms carry a CSRF token, the portal handoff checks the browser origin and binding, and responses are `no-store`.
@@ -114,11 +123,3 @@ Report vulnerabilities per [`SECURITY.md`](SECURITY.md). Pages send a strict CSP
 ## License
 
 GPL-3.0, see [`LICENSE`](LICENSE).
-
-### Timed QR sign-in
-
-On a Hydra login challenge the original browser can POST form fields challenge and csrf_token to /auth/qr/issue. It receives a PNG data URI, expires_in (120 seconds), and an independent poll secret. POST poll and csrf_token to /auth/qr/poll every two seconds in the same browser. Responses have status pending, denied, expired, or approved with the Hydra redirect. Regenerating invalidates the previous scan and poll keys. A terminal result can be consumed once.
-
-The QR URL stores only the scan secret in a fragment. The portal presents the registered app, redirect domain and requested scopes before the student decides. Both services need the same Mongo database. Auth creates auth_qr indexes at startup. Grant the portal find and update on auth_qr. The TTL index cleans up expired records, and the services check the deadline independently. Do not log QR values, cookies, challenge URLs, poll requests or form bodies.
-
-See [Campus Atlas](examples/local/README.md) for the loopback demo.
