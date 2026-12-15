@@ -3,10 +3,12 @@
 import base64
 import hashlib
 import secrets
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from io import BytesIO
 from pathlib import Path
+from threading import Lock
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Annotated, Any, Self, cast
 from urllib.parse import urlsplit
@@ -76,6 +78,25 @@ if not settings.hardware_portal_token:
         update={"hardware_portal_token": SecretStr(secrets.token_urlsafe(48))}
     )
 db = mongomock.MongoClient(tz_aware=True).demo
+
+
+class DemoSession:
+    """Serialize demo issuance; mongomock does not implement transactions."""
+
+    lock = Lock()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        pass
+
+    def with_transaction(self, callback: Callable[[None], Any]) -> Any:  # noqa: ANN401
+        with self.lock:
+            return callback(None)
+
+
+db.client.start_session = DemoSession  # type: ignore[method-assign]
 indexes(db)
 uid = ObjectId("665f1c2ab1c2d3e4f5a6b7c8")
 student = {
@@ -324,7 +345,7 @@ async def accept(login_challenge: Annotated[str, Form()]) -> RedirectResponse:
 async def page(request: Request, path: str) -> FileResponse:
     file = path if path in {"21.svg", "card-front.svg", "card-back.svg"} else "index.html"
     response = FileResponse(DIST / file)
-    if path != "signin" and not sessions.session(request):
+    if file == "index.html" and path != "signin" and not sessions.session(request):
         secret = secrets.token_urlsafe(32)
         db.web_devices.insert_one(
             {
