@@ -18,6 +18,6 @@ PYTHONPATH="$PWD:$PWD/../web-app:$PWD/../web-app/.venv/lib/python3.14/site-packa
 .venv/bin/python -m http.server 9999 --bind 127.0.0.1 --directory examples/local/site
 ```
 
-Visit http://127.0.0.1:9999/ and click Auth with 21ID. Continue as Alex or choose QR and open the local approval link in a second tab. Return to the first tab, choose permissions and slide to confirm. Campus Atlas displays the consented UserInfo fields. The app receives the token in the button event but never prints or persists it.
+Visit http://127.0.0.1:9999/ and click Sign in with 21ID. Continue as Alex, request a synthetic school email code, or choose QR and open the local approval link in a second tab. The demo displays its code in the portal and sends no real email. Return to the first tab, choose permissions and slide to confirm. Campus Atlas displays the consented UserInfo fields. The app receives the token in the button event but never prints or persists it.
 
 Open http://127.0.0.1:8765/card for the digital card. The fixture resets when the portal restarts. Stop all three processes with Ctrl+C.

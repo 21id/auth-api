@@ -5,9 +5,10 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Annotated, cast
+from typing import TYPE_CHECKING, Annotated, Any, cast
 from uuid import uuid4
 
 import httpx
@@ -18,23 +19,31 @@ from fastapi import Depends, FastAPI, Form, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import ChoiceLoader, FileSystemLoader
+from PIL import Image, ImageDraw
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from web21 import sessions
 from web21.cards import configure, indexes, issue
 from web21.main import app as portal
 
-from app.api.routers import consent, qr
-from app.api.web import BASE, render, require_csrf, templates
+from app.api.problems import register_problem_handlers
+from app.api.routers import consent, qr, scopes
+from app.api.routers import portal as portal_routes
+from app.api.web import BASE, client_icon, render, require_csrf, templates
 from app.application.claims import ClaimsService
 from app.application.consent import ConsentService
+from app.application.portal import PortalLogin
+from app.application.ports import client_domain
 from app.application.qr import QRLogin
 from app.config import Settings
+from app.domain.signing import derive_key
 from app.infrastructure.hydra import HydraAdminClient
 from app.infrastructure.mongo import user_from_document
+from app.infrastructure.mongo_portal import MongoPortalRecords
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from pymongo.asynchronous.database import AsyncDatabase
     from starlette.types import ASGIApp, Receive, Scope, Send
 
     from app.application.qr import QRRecords
@@ -43,6 +52,8 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[3]
 DIST = ROOT / "web-app/frontend/dist"
 ADMIN = "http://127.0.0.1:4445"
+ISSUER = "http://127.0.0.1:4444"
+ORIGIN = "http://127.0.0.1:8765"
 CLIENT = "00000000-0000-4000-8000-000000000021"
 db = mongomock.MongoClient(tz_aware=True).demo
 indexes(db)
@@ -64,6 +75,8 @@ issue(db, student, None)
 sessions.COOKIE = "demo_session"  # ty: ignore[invalid-assignment]  # Loopback HTTP uses a demo cookie.
 portal.state.db = db
 portal.state.hydra = httpx.Client(base_url=ADMIN)
+portal.state.synthetic_demo = True
+portal.state.otp_secret = secrets.token_bytes(32)
 
 
 class MemoryPhotos:
@@ -72,6 +85,9 @@ class MemoryPhotos:
 
     def put_object(self, *, Key: str, Body: bytes, **_options: str) -> None:  # noqa: N803 - S3 keywords
         self.photos[Key] = Body
+
+    def get_object(self, *, Key: str, **_options: str) -> dict[str, BytesIO]:  # noqa: N803
+        return {"Body": BytesIO(self.photos[Key])}
 
     def delete_object(self, **kwargs: str) -> None:
         self.photos.pop(kwargs["Key"], None)
@@ -88,18 +104,46 @@ class MemoryPhotos:
 
 
 portal.state.s3 = MemoryPhotos()
-portal.state.settings = SimpleNamespace(bot_username="demo", s3_bucket="memory")
-hydra = HydraAdminClient(httpx.AsyncClient(base_url=ADMIN))
+portal.state.settings = SimpleNamespace(
+    bot_username="demo", s3_bucket="memory", auth_internal=ORIGIN
+)
+atlas_icon = Image.new("RGB", (160, 160), "#0c8ce9")
+ImageDraw.Draw(atlas_icon).line(
+    [(28, 128), (80, 27), (132, 128), (80, 106), (28, 128), (80, 27), (80, 106)],
+    fill="white",
+    width=9,
+    joint="curve",
+)
+icon_bytes = BytesIO()
+atlas_icon.save(icon_bytes, format="JPEG")
+portal.state.s3.put_object(Key="atlas.jpg", Body=icon_bytes.getvalue())
+db.web_apps.insert_one({"_id": CLIENT, "owner": uid, "name": "Campus Atlas", "icon": "atlas.jpg"})
+settings = Settings(
+    _env_file=None,
+    environment="test",
+    session_secret=secrets.token_hex(32),
+    hydra_public_url=ISSUER,
+    portal_origin=ORIGIN,
+)
+hydra = HydraAdminClient(
+    httpx.AsyncClient(base_url=ADMIN),
+    derive_key(settings.session_secret.get_secret_value().encode(), b"sandbox-subject"),
+)
 
 
 class Users:
     async def get_by_id(self, user_id: str) -> UserView | None:
-        if user_id != str(uid):
+        if not ObjectId.is_valid(user_id):
             return None
-        return user_from_document({**student, **(db.web_profiles.find_one({"_id": uid}) or {})})
+        subject = ObjectId(user_id)
+        row = db.user.find_one({"_id": subject})
+        if not row:
+            return None
+        return user_from_document({**row, **(db.web_profiles.find_one({"_id": subject}) or {})})
 
     async def get_by_login(self, login: str) -> UserView | None:
-        return await self.get_by_id(str(uid)) if login == student["nickname"] else None
+        row = db.user.find_one({"nickname": login}, {"_id": 1})
+        return await self.get_by_id(str(row["_id"])) if row else None
 
 
 class Audit:
@@ -108,11 +152,19 @@ class Audit:
 
 
 class Records:
+    def __init__(self, collection: str) -> None:
+        self._collection = db[collection]
+
     def __getattr__(self, name: str) -> Callable[..., Awaitable[object]]:
         async def operation(*args: object, **kwargs: object) -> object:
-            return getattr(db.auth_qr, name)(*args, **kwargs)
+            return getattr(self._collection, name)(*args, **kwargs)
 
         return operation
+
+
+class MemoryDatabase:
+    def __getattr__(self, name: str) -> Records:
+        return Records(name)
 
 
 class PortalRoutes:
@@ -131,11 +183,11 @@ app.add_middleware(PortalRoutes)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
 app.state.synthetic_demo = True
 app.state.db = db
-app.state.settings = Settings(
-    _env_file=None, environment="test", session_secret=secrets.token_hex(32)
-)
+app.state.settings = settings
 # Only the demo adapts the synchronous in-memory collection to the async interface.
-app.state.qr = QRLogin(cast("QRRecords", Records()), hydra, Users(), Audit())
+portal_records = MongoPortalRecords(cast("AsyncDatabase[dict[str, Any]]", MemoryDatabase()))
+app.state.portal_login = PortalLogin(portal_records, hydra, Users(), Audit())
+app.state.qr = QRLogin(cast("QRRecords", Records("auth_qr")), hydra, Users(), Audit())
 app.state.services = SimpleNamespace(
     consent=ConsentService(
         hydra=hydra,
@@ -144,9 +196,13 @@ app.state.services = SimpleNamespace(
         claims=ClaimsService(),
         remember=False,
         remember_for=0,
+        sandbox_access=portal_records,
     )
 )
+register_problem_handlers(app)
 app.include_router(qr.router, prefix="/auth")
+app.include_router(portal_routes.router, prefix="/auth")
+app.include_router(scopes.router, prefix="/auth")
 app.include_router(consent.router, prefix="/auth")
 app.mount("/auth/static", StaticFiles(directory=BASE / "static"))
 app.mount("/assets", StaticFiles(directory=DIST / "assets"))
@@ -159,14 +215,18 @@ templates.env.loader = ChoiceLoader(
 @app.get("/auth/login")
 async def login(request: Request, login_challenge: str) -> Response:
     entry = await hydra.get_login(login_challenge)
-    return render(
+    response = render(
         request,
         "demo_login.html",
         challenge=entry.challenge,
-        client_id=CLIENT,
+        client_id=entry.client.id,
         client_name=entry.client.name,
-        domain="127.0.0.1",
+        domain=client_domain(entry.request_url, entry.client),
+        icon=client_icon(entry.client.id),
+        portal_links=portal_routes.signin_links(entry.challenge, entry.request_url),
     )
+    await portal_routes.bind_portal(request, response, login_challenge)
+    return response
 
 
 @app.post("/auth/login", dependencies=[Depends(require_csrf)])
@@ -181,7 +241,7 @@ async def accept(login_challenge: Annotated[str, Form()]) -> RedirectResponse:
 async def page(request: Request, path: str) -> FileResponse:
     file = path if path in {"21.svg", "card-front.svg", "card-back.svg"} else "index.html"
     response = FileResponse(DIST / file)
-    if not sessions.session(request):
+    if path != "signin" and not sessions.session(request):
         secret = secrets.token_urlsafe(32)
         db.web_devices.insert_one(
             {
