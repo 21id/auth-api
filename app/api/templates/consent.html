@@ -9,10 +9,10 @@
   {% if login %}<p class="consent-account">{{ t("signed_in_as", login=login) }}</p>{% endif %}
 
   <h1 class="title">{{ t("sign_in") }} <span class="accent">{{ client.name }}</span></h1>
-  {% if tier == "unverified" %}
-  <p class="trust trust-warn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M12 6v8M12 17v1.5"/></svg>{{ t("badge_unverified") }}</p>
+  {% if client.security_reviewed %}
+  <p class="trust"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="m7 12.5 3.2 3.2L17 9"/></svg>{{ t("badge_secure") }}</p>
   {% else %}
-  <p class="trust"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="m7 12.5 3.2 3.2L17 9"/></svg>{{ t("badge_" ~ tier) }}</p>
+  <p class="trust trust-warn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M12 6v8M12 17v1.5"/></svg>{{ t("badge_unverified") }}</p>
   {% endif %}
 
   <p class="intro">{{ t("consent_intro") }}{% if domain %} <b class="accent">{{ domain }}</b>{% endif %}</p>
@@ -22,7 +22,11 @@
     {% if locked %}<p>{% for scope in locked %}{{ t("scope_" ~ scope) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
     {% if optional %}<hr><strong>{{ t("optional") }}</strong>{% endif %}
     {% for scope in optional %}
-    <label><input type="checkbox" name="scope" value="{{ scope }}"> {{ t("scope_" ~ scope) }}</label>
+    <label class="scope-option">
+      <input type="checkbox" name="scope" value="{{ scope }}">
+      <span class="scope-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3.5 8 3 3 6-6"/></svg></span>
+      <span>{{ t("scope_" ~ scope) }}</span>
+    </label>
     {% endfor %}
     <p class="hint">{{ t("ongoing" if "offline_access" in optional else "once") }}</p>
     {% if client.device_name or client.room %}

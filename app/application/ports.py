@@ -24,6 +24,10 @@ class ClientInfo:
         return value if value in {"first-party", "trusted"} else ""
 
     @property
+    def security_reviewed(self) -> bool:
+        return self.metadata.get("security_reviewed") is True
+
+    @property
     def device_name(self) -> str:
         return str(self.metadata.get("device_name", ""))
 

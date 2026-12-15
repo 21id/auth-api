@@ -13,6 +13,7 @@ dependencies = [
     "pymongo==4.19.0",
     "python-multipart==0.0.33",
     "redis==8.1.0",
+    "segno==1.6.6",
     "uvicorn[standard]==0.54.0",
 ]
 

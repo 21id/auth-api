@@ -46,7 +46,7 @@
     let startX = null;
     let x = 0;
     let dragged = false;
-    const max = () => slide.clientWidth - knob.offsetWidth - 10;
+    const max = () => Math.max(0, slide.clientWidth - knob.offsetWidth - 10);
     const place = (v) => {
       x = Math.min(Math.max(v, 0), max());
       knob.style.left = `${5 + x}px`;
@@ -73,7 +73,8 @@
       slide.classList.remove("dragging");
       if (e.type === "pointerup" && dragged && x >= max() - 4) {
         slide.classList.add("done");
-        setTimeout(() => form.requestSubmit(knob), 250);
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        setTimeout(() => form.requestSubmit(knob), reduceMotion ? 0 : 180);
       } else {
         place(0);
       }

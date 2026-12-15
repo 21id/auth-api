@@ -14,13 +14,14 @@ from redis.asyncio import Redis
 
 from app.api.deps import Services
 from app.api.problems import register_problem_handlers
-from app.api.routers import attempts, consent, device, health, login, logout
+from app.api.routers import attempts, consent, device, health, login, logout, qr
 from app.api.web import BASE, render
 from app.application.claims import ClaimsService
 from app.application.consent import ConsentService
 from app.application.device import DeviceService
 from app.application.login import LoginService
 from app.application.logout import LogoutService
+from app.application.qr import QRLogin
 from app.application.results import handle_result
 from app.config import Settings, get_settings
 from app.domain.methods import (
@@ -126,6 +127,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ) as http:
             await ensure_indexes(db, settings.attempt_retention_seconds)
             services, login_service, secret = build_services(settings, db, redis, http)
+            records = db["auth_qr"]
+            app.state.qr = QRLogin(
+                records, HydraAdminClient(http), MongoUserRepository(db), MongoAuditLog(db)
+            )
             app.state.services = services
             app.state.mongo = mongo
             app.state.redis = redis
@@ -199,6 +204,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for router in (
         attempts.router,
         login.router,
+        qr.router,
         consent.router,
         device.router,
         logout.router,

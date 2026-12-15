@@ -44,6 +44,7 @@ def _prompt_page(
         request,
         "login.html",
         challenge=prompt.login.challenge,
+        client_id=prompt.login.client.id,
         client_name=prompt.login.client.name,
         domain=prompt.domain,
         error=error,

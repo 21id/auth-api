@@ -1,5 +1,8 @@
 import re
+from dataclasses import replace
 from typing import TYPE_CHECKING
+
+import pytest
 
 from app.main import CSP
 
@@ -30,6 +33,15 @@ async def test_login_page_renders_form_with_csrf(client: AsyncClient) -> None:
     assert "Demo app" in response.text
     assert csrf_of(response.text)
     assert "csrf" in response.cookies
+    assert 'data-qr-login data-challenge="lc"' in response.text
+    assert f'data-csrf="{csrf_of(response.text)}"' in response.text
+
+
+async def test_login_hides_qr_without_a_client_id(client: AsyncClient, world: World) -> None:
+    world.hydra.client = replace(world.hydra.client, id="")
+    response = await client.get("/auth/login", params={"login_challenge": "lc"})
+    assert response.status_code == 200
+    assert "data-qr-login" not in response.text
 
 
 async def test_login_post_without_csrf_is_forbidden(client: AsyncClient) -> None:
@@ -96,7 +108,7 @@ async def test_embed_assets_are_served_at_public_auth_path(client: AsyncClient) 
     script = await client.get("/auth/static/button.js")
     assert script.status_code == 200
     assert "javascript" in script.headers["content-type"]
-    issuer = re.search(r'const issuer = "([^"]+)";', script.text)
+    issuer = re.search(r'const issuer = local [^;]+ : "([^"]+)";', script.text)
     assert issuer
     assert issuer.group(1) == "https://auth.21id.uz"
     stylesheet = await client.get("/auth/static/button.css")
@@ -114,6 +126,27 @@ async def test_consent_explains_grant_duration(client: AsyncClient, world: World
     ongoing = await client.get("/auth/consent", params={"consent_challenge": "cc"})
     assert 'name="scope" value="offline_access">' in ongoing.text
     assert "Allow ongoing access" in ongoing.text
+
+
+@pytest.mark.parametrize(
+    ("metadata", "secure"),
+    [
+        ({}, False),
+        ({"tier": "trusted"}, False),
+        ({"tier": "first-party", "security_reviewed": False}, False),
+        ({"security_reviewed": "true"}, False),
+        ({"security_reviewed": 1}, False),
+        ({"security_reviewed": True}, True),
+    ],
+)
+async def test_consent_badge_requires_explicit_security_review(
+    client: AsyncClient, world: World, metadata: dict[str, object], *, secure: bool
+) -> None:
+    world.hydra.client = replace(world.hydra.client, metadata=metadata)
+    response = await client.get("/auth/consent", params={"consent_challenge": "cc"})
+    assert response.status_code == 200
+    assert ("Secure application" in response.text) is secure
+    assert ("Unverified application" in response.text) is not secure
 
 
 async def test_auth_home_guides_visitors_without_challenge(client: AsyncClient) -> None:

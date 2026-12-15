@@ -2,9 +2,11 @@
   "use strict";
 
   const script = document.currentScript;
-  const issuer = "https://auth.21id.uz";
+  const local = new URL(script.src).origin === "http://127.0.0.1:8765" &&
+    location.origin === "http://127.0.0.1:9999";
+  const issuer = local ? "http://127.0.0.1:4444" : "https://auth.21id.uz";
   const { clientId, redirectUri, scope = "openid profile" } = script.dataset;
-  const callbackParameters = ["code", "state", "iss", "session_state", "error", "error_description", "error_uri"];
+  const callbackParameters = ["code", "scope", "state", "iss", "session_state", "error", "error_description", "error_uri"];
   const maxAge = 15 * 60 * 1000;
 
   function emitError(code) {
@@ -20,7 +22,7 @@
   }
   if (
     !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(clientId) ||
-    callback.protocol !== "https:" || callback.origin !== location.origin ||
+    (!local && callback.protocol !== "https:") || callback.origin !== location.origin ||
     callback.username || callback.password || redirectUri.includes("#") ||
     callbackParameters.some((key) => callback.searchParams.has(key)) ||
     !scope.trim().split(/\s+/).includes("openid")

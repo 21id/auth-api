@@ -67,7 +67,7 @@ test("redirects with PKCE, exchanges once, and emits UserInfo in the callback", 
 
   const requests = [];
   const state = auth.searchParams.get("state");
-  const finish = load(`https://example.org/callback?a=1&code=example&state=${state}&z=2`, storage,
+  const finish = load(`https://example.org/callback?a=1&code=example&scope=openid+profile&state=${state}&z=2`, storage,
     async (url, options) => {
       requests.push([url, options]);
       return {
@@ -92,7 +92,7 @@ test("redirects with PKCE, exchanges once, and emits UserInfo in the callback", 
 });
 
 test("a callback without matching state makes no token request", () => {
-  const browser = load("https://example.org/callback?a=1&code=example&state=unexpected&z=2");
+  const browser = load("https://example.org/callback?a=1&code=example&scope=openid+profile&state=unexpected&z=2");
   assert.equal(browser.events[0].type, "21id:error");
   assert.equal(browser.events[0].detail.code, "state_mismatch");
 });

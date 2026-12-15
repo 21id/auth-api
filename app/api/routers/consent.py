@@ -35,7 +35,6 @@ async def consent_page(request: Request, consent_challenge: str, services: Servi
         challenge=consent_challenge,
         client=client,
         domain=result.domain,
-        tier=client.tier or "unverified",
         locked=result.locked,
         optional=result.optional,
         login=result.login,

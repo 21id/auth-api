@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ t("login_title") }}{% endblock %}
+{% block head %}{% if client_id %}<script src="/auth/static/qr.js" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <h1>{{ t("login_title") }}</h1>
 <p class="muted">{{ t("continue_to", client=client_name) }} {% if domain %}<span class="domain">({{ domain }})</span>{% endif %}</p>
@@ -7,10 +8,21 @@
 <form method="post" action="/auth/login">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="login_challenge" value="{{ challenge }}">
+  {% block login_fields %}
   <label for="login">{{ t("login_label") }}</label>
   <input id="login" name="login" type="text" required maxlength="64" autocomplete="username"
          autocapitalize="none" spellcheck="false" value="{{ value }}" aria-describedby="{{ 'login-error ' if error }}login-hint" autofocus>
   <p id="login-hint" class="hint">{{ t("login_hint") }}</p>
   <button type="submit" class="primary">{{ t("continue") }}</button>
+  {% endblock %}
 </form>
+{% if client_id %}
+<div class="qr-login" data-qr-login data-challenge="{{ challenge }}" data-csrf="{{ csrf_token }}"
+     data-wait="{{ t('qr_wait') }}" data-expired="{{ t('qr_expired') }}"
+     data-denied="{{ t('qr_denied') }}" data-error="{{ t('qr_error') }}">
+  <button type="button" class="qr-start" data-qr-start>{{ t("qr_start") }}</button>
+  <img data-qr-image hidden alt="{{ t('qr_image') }}" width="200" height="200">
+  <p class="hint qr-status" data-qr-status role="status"></p>
+</div>
+{% endif %}
 {% endblock %}
