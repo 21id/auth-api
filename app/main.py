@@ -21,6 +21,7 @@ from app.api.routers import (
     device,
     hardware,
     health,
+    issuance_keys,
     login,
     logout,
     portal,
@@ -32,6 +33,7 @@ from app.application.claims import ClaimsService
 from app.application.consent import ConsentService
 from app.application.device import DeviceService
 from app.application.hardware import Hardware
+from app.application.issuance_keys import IssuanceKeys
 from app.application.login import LoginService
 from app.application.logout import LogoutService
 from app.application.portal import PortalLogin
@@ -160,6 +162,38 @@ def build_services(
     return services, portal_login, qr_login, hardware_service, secret
 
 
+def _start_results_consumer(
+    settings: Settings, redis: Redis, services: Services, secret: bytes
+) -> asyncio.Task[None]:
+    consumer = ResultsConsumer(
+        redis,
+        stream=settings.results_stream,
+        group=settings.results_group,
+        consumer=settings.results_consumer,
+        handler=lambda raw: handle_result(services.login, secret, raw),
+    )
+    return asyncio.create_task(consumer.run(), name="auth-results-consumer")
+
+
+async def _stop_results_consumer(task: asyncio.Task[None]) -> None:
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+
+def _build_issuance_keys(
+    settings: Settings, db: AsyncDatabase[dict[str, Any]], vault: httpx.AsyncClient
+) -> IssuanceKeys | None:
+    """Return the issuance key service when its portal token is configured."""
+    if not settings.issuance_portal_token.get_secret_value():
+        return None
+    return IssuanceKeys(
+        db,
+        VaultCardKeys(vault, settings.hardware_vault_mount),
+        frozenset(settings.issuance_admin_ids.replace(",", " ").split()),
+    )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
@@ -186,23 +220,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.portal_login = portal_login
             app.state.qr = qr_login
             app.state.hardware = hardware_service
+            app.state.issuance_keys = _build_issuance_keys(settings, db, vault)
             app.state.services = services
             app.state.mongo = mongo
             app.state.redis = redis
-            consumer = ResultsConsumer(
-                redis,
-                stream=settings.results_stream,
-                group=settings.results_group,
-                consumer=settings.results_consumer,
-                handler=lambda raw: handle_result(services.login, secret, raw),
-            )
-            task = asyncio.create_task(consumer.run(), name="auth-results-consumer")
+            task = _start_results_consumer(settings, redis, services, secret)
             try:
                 yield
             finally:
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
+                await _stop_results_consumer(task)
                 await redis.aclose()
                 await mongo.close()
 
@@ -261,6 +287,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         login.router,
         qr.router,
         hardware.router,
+        issuance_keys.router,
         portal.router,
         scopes.router,
         consent.router,

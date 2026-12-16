@@ -1,3 +1,4 @@
+import base64
 import json
 from dataclasses import replace
 from datetime import timedelta
@@ -36,6 +37,8 @@ from app.main import create_app
 from tests.fakes import STUDENT
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tests.conftest import World
 
 ORIGIN = "http://localhost:8765"
@@ -253,28 +256,63 @@ async def test_card_relay_keeps_proof_in_browser_and_rejects_replay(
         await service.card_finish(start["exchange"], NXP_RESPONSE)
 
 
-async def test_vault_creates_once_and_validates_reference_and_uid() -> None:
-    vault: dict[str, str] = {}
-
+def vault_endpoint(
+    vault: dict[str, dict[str, Any]], versions: dict[str, int]
+) -> Callable[[httpx.Request], httpx.Response]:
     def endpoint(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/v1/secret/data/21id-original/621f1c2ab1c2d3e4f5a6b7c8"
+        path = request.url.path
+        if request.method == "LIST":
+            assert path == "/v1/secret/metadata/21id-original"
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "keys": [
+                            key.rsplit("/", 1)[-1] for key in vault if "/21id-original/" in key
+                        ]
+                    }
+                },
+            )
+        assert path.startswith("/v1/secret/data/21id-original")
         if request.method == "POST":
             body = json.loads(request.content)
-            assert body["options"] == {"cas": 0}
-            if vault:
-                return httpx.Response(403)
-            vault.update(body["data"])
+            if body["options"]["cas"] != versions.get(path, 0):
+                return httpx.Response(400)
+            vault[path] = body["data"]
+            versions[path] = versions.get(path, 0) + 1
             return httpx.Response(200)
-        return httpx.Response(200, json={"data": {"data": vault}})
+        if path not in vault:
+            return httpx.Response(404)
+        return httpx.Response(
+            200, json={"data": {"data": vault[path], "metadata": {"version": versions[path]}}}
+        )
+
+    return endpoint
+
+
+async def test_vault_creates_once_and_validates_reference_and_uid() -> None:
+    vault: dict[str, dict[str, Any]] = {}
+    versions: dict[str, int] = {}
 
     async with httpx.AsyncClient(
-        base_url="http://vault.test", transport=httpx.MockTransport(endpoint)
+        base_url="http://vault.test", transport=httpx.MockTransport(vault_endpoint(vault, versions))
     ) as client:
         keys = VaultCardKeys(client, "secret")
         card = Card("621f1c2ab1c2d3e4f5a6b7c8", STUDENT.id, "04010203040506")
-        ref = await keys.create(card)
+        ref = await keys.prepare(card.id)
+        prepared = await keys.reveal(card.id)
+        assert prepared["uid"] is None
+        assert await keys.prepare(card.id) == ref
+        assert (await keys.reveal(card.id))["key"] == prepared["key"]
+        assert await keys.bind(card.id, card.uid) == ref
         card = replace(card, key_ref=ref)
         original = await keys.get(card)
+        assert base64.b64encode(original).decode("ascii") == prepared["key"]
+        with pytest.raises(BindingError):
+            await keys.bind(card.id, "04010203040507")
+        await keys.prepare("other-card")
+        with pytest.raises(BindingError):
+            await keys.bind("other-card", card.uid)
         assert len(original) == 16
         assert ref == await keys.create(card)
         assert original == await keys.get(card)
@@ -282,6 +320,24 @@ async def test_vault_creates_once_and_validates_reference_and_uid() -> None:
             await keys.get(replace(card, key_ref="/other/path"))
         with pytest.raises(UpstreamError):
             await keys.get(replace(card, uid="04010203040507"))
+        page = await keys.backup(limit=1)
+        assert page["cards"] == [await keys.reveal(card.id)]
+        assert page["cursor"] == card.id
+        assert isinstance(page["cursor"], str)
+        second_page = await keys.backup(cursor=page["cursor"], limit=1)
+        assert second_page == {"cards": [await keys.reveal("other-card")], "cursor": None}
+        for invalid in ("../another-secret", "nested/path", ""):
+            with pytest.raises(BindingError):
+                await keys.reveal(invalid)
+        with pytest.raises(BindingError):
+            await keys.backup(limit=101)
+        # Already-provisioned entries retain both the key and their Vault version.
+        legacy_path = "/v1/secret/data/21id-original/legacy-card"
+        vault[legacy_path] = {"uid": "04010203040508", "key": prepared["key"]}
+        versions[legacy_path] = 7
+        assert await keys.bind("legacy-card", "04010203040508") == legacy_path
+        assert versions[legacy_path] == 7
+        assert (await keys.reveal("legacy-card"))["key"] == prepared["key"]
 
 
 async def test_reader_and_portal_tokens_have_separate_permissions(world: World) -> None:

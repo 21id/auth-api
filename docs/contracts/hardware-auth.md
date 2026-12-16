@@ -6,8 +6,31 @@ The portal owns its browser session, account switching, and QR confirmation UI. 
 
 - `HARDWARE_PORTAL_TOKEN` enables WebAuthn and authorizes the portal bridge. Give the same credential to the portal backend. Keep the origin at its exact HTTPS scheme, domain, and optional port in `PORTAL_ORIGIN`. Local WebAuthn uses `http://localhost` with the demo port. The RP ID is the origin's DNS hostname. Changing the hostname invalidates use of existing credentials at the new RP.
 - `HARDWARE_READER_TOKEN` authorizes only the reader relay. Give this independent credential to authorized readers and require a TLS-protected private endpoint. Both tokens require at least 32 bytes.
-- `HARDWARE_VAULT_URL`, `HARDWARE_VAULT_TOKEN`, and `HARDWARE_VAULT_MOUNT` configure Vault KV v2. Give the auth workload `create` and `read` for `<mount>/data/21id-original/*`. Require check and set on that mount and provision its credentials through the deployment secret channel. The reader and portal need no Vault access.
+- `HARDWARE_VAULT_URL`, `HARDWARE_VAULT_TOKEN`, and `HARDWARE_VAULT_MOUNT` configure Vault KV v2. Require check and set on that mount and provision its credentials through the deployment secret channel. The reader and portal need no Vault access. The narrow issuance scopes are listed below.
+- `ISSUANCE_PORTAL_TOKEN` enables the private issuance bridge. Share this independent, at-least-32-byte credential only with the portal backend, never the browser or reader. It must differ from both hardware tokens and the Vault token. Issuance also requires the Vault connection. `ISSUANCE_ADMIN_IDS` is the comma/space-separated allowlist of lowercase Mongo student ObjectIds for privileged key operations; empty denies them. Align approved operators with the portal's `GLOBAL_ADMIN_IDS`; the portal still requires its existing operator controls and fresh second authentication for reveal/backup.
 - The auth API needs read/write and index access to `auth_passkeys` and `auth_hardware_ceremonies`, read/update access to `physical_cards`, and its existing `audit` and `auth_qr` access. The portal needs read access to `auth_passkeys` for session revocation. Keep the user's Mongo record read-only in auth API.
+
+## Local deployment boundary and recovery
+
+These notes cover local configuration only; they do not change existing production routing or authorize deployment, real charges, Telegram delivery or credential exports. The assigned `.env.example` files leave issuance credentials empty and `MULTICARD_LIVE_ENABLED=false`. Enabling that flag makes real provider requests, not sandbox requests. Merchant store and fiscal settings belong only in the portal backend; `ISSUANCE_FISCAL_VAT_PERCENT` is declared but is not currently included in its receipt item.
+
+**Block `/auth/issuance-keys` and every descendant before any broad public `/auth` forwarding.** For nginx, deny both the exact location `= /auth/issuance-keys` and the `^~ /auth/issuance-keys/` prefix before the general auth proxy location. For Traefik, exclude both the exact path and its slash-prefixed descendants from the public auth router, or use an explicitly higher-priority deny router. Do not rely on declaration order or a bearer token as network isolation. Only the portal backend on the internal service bridge may reach the issuance routes; do not publish a separate auth-api port that bypasses the proxy boundary. Keep the existing hardware/reader network restrictions as well.
+
+For a local Compose setup, inject the dedicated issuance token into auth-api and web-app only, and the Vault token into auth-api only. Use the internal service address for `AUTH_INTERNAL` (for example `http://auth-api:8000`); the browser must not call it directly. Keep Vault and Hydra admin off public ingress. No Compose or production configuration is changed by these notes.
+
+Grant the auth workload only these Vault KV v2 capabilities (replace `<mount>` with `HARDWARE_VAULT_MOUNT`; policy paths omit `/v1/`):
+
+| Path | Capabilities | Purpose |
+| --- | --- | --- |
+| `<mount>/data/21id-original/*` | `create`, `read`, `update` | Prepare with CAS=0, read existing material, bind a UID with version CAS. |
+| `<mount>/data/21id-original-uid/*` | `create`, `read` | CAS=0 UID ownership claims and retry checks. |
+| `<mount>/metadata/21id-original` | `list` | Enumerate only card entries for bounded encrypted backup pages. |
+
+Do not grant root, general mount listing, delete, destroy, metadata writes or access to unrelated namespaces. Mount configuration and recovery remain a separate operator responsibility. Preserve existing policy requirements for other workloads; do not broaden their tokens or grant the portal/reader Vault access.
+
+Preparation and binding retain existing key material on retry. After an interrupted operation, recover Vault connectivity and retry the same card ID and UID through the authorized workflow; never delete a UID claim, overwrite material, rotate a card key or allocate a replacement merely to clear an error. A conflicting UID owner requires operator investigation, not bypassing CAS.
+
+Encrypted backup is a privileged recovery aid, not a complete Vault snapshot: it pages the card-only namespace (limit 1–100) and excludes the UID-claim namespace and Mongo state. Retain all pages/cursors and keep the RSA private key outside the services; use synthetic material only locally. Operational recovery needs a separately authorized Vault recovery plan preserving KV versions/CAS, UID claims and matching Mongo card references. There is no automatic restore endpoint. Do not import plaintext keys into the portal or treat an encrypted card export as sufficient to rebuild UID ownership. After a separately approved restore, validate card/reference/UID consistency in an isolated environment before reconnecting readers.
 
 ## Portal calls
 
