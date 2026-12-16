@@ -4,8 +4,8 @@ See [setup, bootstrap credentials, storage and SDK privacy requirements](../../d
 
 `bootstrap.sh` only generates a protected environment file outside Git. It does not start services or create an account. `compose.yaml` is an independent, loopback-only stack; do not merge it into production routing without a separate review.
 
-Focused regression checks (not service startup):
+Focused regression checks from the auth-api root (not service startup):
 
 ```sh
-python -m unittest discover -s examples/bugsink
+uv run pytest examples/bugsink/test_bootstrap.py
 ```
