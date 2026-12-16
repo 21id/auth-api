@@ -1,5 +1,6 @@
 import base64
 import hmac
+import re
 import secrets
 from http import HTTPStatus
 from typing import TYPE_CHECKING
@@ -17,6 +18,8 @@ _KEY_BYTES = 16
 _BLOCK_BYTES = 8
 _FRAME_BYTES = 1 + _BLOCK_BYTES
 
+_MAX_BACKUP_PAGE = 100
+
 
 class VaultCardKeys:
     """Store one card secret per immutable physical card record with KV v2 CAS."""
@@ -26,7 +29,12 @@ class VaultCardKeys:
         self._prefix = f"/v1/{mount}/data/21id-original"
 
     async def create(self, card: Card) -> str:
-        path = self._path(card.id)
+        await self.prepare(card.id)
+        return await self.bind(card.id, card.uid)
+
+    async def prepare(self, card_id: str) -> str:
+        """Create material before a UID is known, without ever replacing it."""
+        path = self._path(card_id)
         key = secrets.token_bytes(_KEY_BYTES)
         # DES parity bits are ignored. Exclude pairs with the same effective key.
         while all(
@@ -39,11 +47,11 @@ class VaultCardKeys:
                 path,
                 json={
                     "options": {"cas": 0},
-                    "data": {"uid": card.uid, "key": base64.b64encode(key).decode("ascii")},
+                    "data": {"uid": None, "key": base64.b64encode(key).decode("ascii")},
                 },
             )
             if response.status_code in {HTTPStatus.BAD_REQUEST, HTTPStatus.FORBIDDEN}:
-                await self._read(card, path)
+                await self._entry(path)
             else:
                 response.raise_for_status()
         except httpx.HTTPError:
@@ -56,19 +64,105 @@ class VaultCardKeys:
             raise BindingError
         return await self._read(card, path)
 
+    async def bind(self, card_id: str, uid: str) -> str:
+        """Bind once using Vault version CAS, retaining the original material."""
+        if not re.fullmatch(r"[0-9A-Fa-f]{14}", uid):
+            raise BindingError
+        uid = uid.upper()
+        path = self._path(card_id)
+        data, version = await self._entry(path)
+        current = data.get("uid")
+        if current is not None and current.upper() != uid:
+            raise BindingError
+        # An independent CAS=0 claim prevents two card records sharing a UID.
+        claim = f"{self._prefix}-uid/{uid}"
+        try:
+            response = await self._http.post(
+                claim, json={"options": {"cas": 0}, "data": {"card_id": card_id}}
+            )
+            if response.status_code in {HTTPStatus.BAD_REQUEST, HTTPStatus.FORBIDDEN}:
+                existing = await self._http.get(claim)
+                owner = existing.raise_for_status().json()["data"]["data"]["card_id"]
+                if owner != card_id:
+                    raise BindingError
+            else:
+                response.raise_for_status()
+            if current is not None:
+                return path
+            response = await self._http.post(
+                path,
+                json={"options": {"cas": version}, "data": {**data, "uid": uid}},
+            )
+            if response.status_code == HTTPStatus.BAD_REQUEST:
+                bound, _ = await self._entry(path)
+                if bound.get("uid") != uid:
+                    raise BindingError
+            else:
+                response.raise_for_status()
+        except httpx.HTTPError, KeyError, TypeError, ValueError:
+            raise UpstreamError from None
+        return path
+
+    async def reveal(self, card_id: str) -> dict[str, str | None]:
+        """Sensitive domain operation; callers must enforce second authentication."""
+        path = self._path(card_id)
+        data, _ = await self._entry(path)
+        return {"card_id": card_id, "uid": data.get("uid"), "key": data["key"], "key_ref": path}
+
+    async def backup(
+        self, cursor: str | None = None, limit: int = _MAX_BACKUP_PAGE
+    ) -> dict[str, object]:
+        """Return a bounded card-only page for the authorized encryption owner."""
+        if not 1 <= limit <= _MAX_BACKUP_PAGE:
+            raise BindingError
+        if cursor is not None:
+            self._path(cursor)
+        try:
+            response = await self._http.request(
+                "LIST", self._prefix.replace("/data/", "/metadata/", 1)
+            )
+            if response.status_code == HTTPStatus.NOT_FOUND:
+                return {"cards": [], "cursor": None}
+            names = response.raise_for_status().json()["data"]["keys"]
+            if not isinstance(names, list) or any(not isinstance(name, str) for name in names):
+                raise UpstreamError
+            names = sorted(name for name in names if re.fullmatch(r"[A-Za-z0-9_-]+", name))
+            remaining = [name for name in names if cursor is None or name > cursor]
+            selected = remaining[:limit]
+            cards = [await self.reveal(name) for name in selected]
+            return {
+                "cards": cards,
+                "cursor": selected[-1] if len(remaining) > limit else None,
+            }
+        except httpx.HTTPError, KeyError, TypeError, ValueError:
+            raise UpstreamError from None
+
     def _path(self, id_: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", id_):
+            raise BindingError
         return f"{self._prefix}/{id_}"
 
-    async def _read(self, card: Card, path: str) -> bytes:
+    async def _entry(self, path: str) -> tuple[dict, int]:
         try:
             response = await self._http.get(path)
-            data = response.raise_for_status().json()["data"]["data"]
+            payload = response.raise_for_status().json()["data"]
+            data = payload["data"]
             key = base64.b64decode(data["key"], validate=True)
-            if data["uid"] != card.uid or len(key) != _KEY_BYTES:
+            uid = data.get("uid")
+            if len(key) != _KEY_BYTES or (uid is not None and not isinstance(uid, str)):
+                raise UpstreamError
+            version = payload["metadata"]["version"]
+            if not isinstance(version, int) or isinstance(version, bool) or version < 1:
                 raise UpstreamError
         except httpx.HTTPError, KeyError, TypeError, ValueError:
             raise UpstreamError from None
-        return key
+        return data, version
+
+    async def _read(self, card: Card, path: str) -> bytes:
+        data, _ = await self._entry(path)
+        if data.get("uid") != card.uid:
+            raise UpstreamError
+        return base64.b64decode(data["key"], validate=True)
 
 
 def _rotate(block: bytes) -> bytes:

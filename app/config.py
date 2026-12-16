@@ -11,6 +11,8 @@ from app.domain.signing import MIN_SECRET_BYTES
 _DEV_SECRET = "dev-only-secret-change-me-0123456789abcdef"  # noqa: S105
 _DEV_SESSION_SECRET = "dev-only-session-secret-change-me-0123456789ab"  # noqa: S105
 
+_OBJECT_ID_HEX_LEN = 24
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
@@ -41,6 +43,8 @@ class Settings(BaseSettings):
     hydra_timeout_seconds: float = Field(default=5.0, gt=0)
 
     # Internal bridges. An empty token disables the corresponding endpoint.
+    issuance_portal_token: SecretStr = SecretStr("")
+    issuance_admin_ids: str = ""
     hardware_portal_token: SecretStr = SecretStr("")
     hardware_reader_token: SecretStr = SecretStr("")
     hardware_vault_url: str = ""
@@ -124,17 +128,29 @@ class Settings(BaseSettings):
         portal = self.hardware_portal_token.get_secret_value()
         reader = self.hardware_reader_token.get_secret_value()
         vault = self.hardware_vault_token.get_secret_value()
-        if len({value for value in (portal, reader, vault) if value}) != sum(
-            bool(value) for value in (portal, reader, vault)
+        issuance = self.issuance_portal_token.get_secret_value()
+        if len({value for value in (portal, reader, vault, issuance) if value}) != sum(
+            bool(value) for value in (portal, reader, vault, issuance)
         ):
             msg = "hardware credentials must be independent"
             raise ValueError(msg)
-        if any(value and len(value.encode()) < MIN_SECRET_BYTES for value in (portal, reader)):
+        if any(
+            value and len(value.encode()) < MIN_SECRET_BYTES for value in (portal, reader, issuance)
+        ):
             msg = "hardware portal and reader tokens must be at least 32 bytes"
             raise ValueError(msg)
         if bool(vault) != bool(self.hardware_vault_url) or (reader and not (portal and vault)):
             msg = "hardware reader requires an enabled portal and Vault"
             raise ValueError(msg)
+        if issuance and not vault:
+            msg = "issuance requires Vault"
+            raise ValueError(msg)
+        for actor in self.issuance_admin_ids.replace(",", " ").split():
+            if len(actor) != _OBJECT_ID_HEX_LEN or any(
+                character not in "0123456789abcdef" for character in actor
+            ):
+                msg = "issuance admin IDs must be Mongo ObjectId strings"
+                raise ValueError(msg)
         if portal:
             self._hardware_origin(self.portal_origin)
         if vault:
