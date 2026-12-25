@@ -1,0 +1,6 @@
+# The root .dockerignore hides docs/ from the service image; this one is for the docs image.
+*
+!openapi.json
+!docs/build.py
+!docs/nginx.conf
+!docs/site

@@ -1,0 +1,26 @@
+name: 21id-docs
+
+# docs.21id.uz behind an existing Traefik. Run: docker compose -f docs/compose.yaml up -d --build
+services:
+  docs:
+    build:
+      context: ..
+      dockerfile: docs/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [traefik]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.21id-docs.rule: Host(`${DOCS_HOST:-docs.21id.uz}`)
+      traefik.http.routers.21id-docs.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.21id-docs.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:-letsencrypt}
+      traefik.http.services.21id-docs.loadbalancer.server.port: "8080"
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}
