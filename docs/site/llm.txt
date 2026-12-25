@@ -2,84 +2,60 @@
 
 > 21ID provides OpenID Connect sign-in for verified School 21 students.
 
-- Developer guide: https://21id.github.io/auth-api/
-- Client registration portal: https://app.21id.uz/
-- Issuer: https://auth.21id.uz
-- Discovery: https://auth.21id.uz/.well-known/openid-configuration
-- Service OpenAPI: https://21id.github.io/auth-api/openapi.json
+- Guide: %%docsUrl%%/ (Russian: %%docsUrl%%/ru/index.html)
+- API reference: %%docsUrl%%/reference.html
+- Sandbox console: %%docsUrl%%/console.html
+- Register an app: %%appUrl%%/
+- Issuer: %%issuer%%
+- Discovery: %%issuer%%/.well-known/openid-configuration
+- Permission catalog: %%appUrl%%/auth/scopes
+- OpenAPI: %%docsUrl%%/openapi/auth.json and %%appUrl%%/api/openapi.json
 
-## Embed the browser button
+## Sign-in
 
-Register and obtain approval for a public client. The page and callback must use
-the same registered HTTPS origin, including the port. The callback URL must match
-the registered value exactly and must have no fragment or user credentials.
+Authorization code with S256 PKCE on GET /oauth2/auth, POST /oauth2/token and
+GET /userinfo at %%issuer%%. Use a fresh state and nonce and validate the ID
+token. Clients are public (no secret) or confidential (HTTP Basic secret, server
+only). Device flow (POST /oauth2/device/auth) is enabled per app.
 
-Include the following classic script on the sign-in page and the callback page:
+Button script: %%appUrl%%/auth/static/button.js with data-client-id,
+data-redirect-uri and data-scope. It fires 21id:success (detail.clientId,
+detail.userinfo, detail.token) and 21id:error (detail.clientId, detail.code) on
+window.
 
-```html
-<script defer src="https://app.21id.uz/auth/static/button.js"
-        data-client-id="YOUR_CLIENT_ID"
-        data-redirect-uri="https://example.org/callback"
-        data-scope="openid profile"></script>
-```
+## Permissions
 
-Set data-variant="2" to place the 21ID logo on the right. The button navigates the same tab and uses Authorization Code with S256 PKCE.
-Install window listeners before the script runs on the callback page:
+openid and profile (always granted), s21:campus, email, phone, telegram,
+offline_access, directory:read, contacts:read, communities:read, card:read,
+school:read, messages:send, and app.<provider>.<action> for actions offered by
+other apps. Every optional permission can be declined.
 
-- 21id:success has detail.clientId, detail.userinfo, and detail.token.
-- 21id:error has detail.clientId and detail.code.
-- An authorization declined or cancelled at the provider reports authorization_declined.
+Claims: preferred_username, given_name, family_name, campus, wave, parallel,
+email, phone_number, telegram_id. Empty values are omitted. No *_verified claims.
 
-Read userinfo.sub as the stable account identifier. Keep token responses out of
-URLs, logs, and persistent browser storage. For backend sessions, perform the
-OpenID Connect code exchange and ID token validation with a server-side library.
+## APIs (Bearer: student access token)
 
-If your CSP requires it, allow https://app.21id.uz in script-src, style-src, and img-src,
-and https://auth.21id.uz in connect-src.
+Base %%appUrl%%. GET /api/v1/directory, /api/v1/me/contacts,
+/api/v1/me/communities, /api/v1/me/card, /api/v1/me/school. POST
+/api/v1/messages {template_id, recipient, values, idempotency_key} -> 202
+{id, status: "accepted"} (not delivery confirmation). An identical retry
+returns the original ID; reusing the key with changed input returns 409
+idempotency_conflict.
 
-## OpenID Connect
+## Actions
 
-On https://auth.21id.uz use GET /oauth2/auth, POST /oauth2/token, and
-GET /userinfo (Authorization: Bearer <access_token>). Read discovery for the
-current issuer metadata and signing-key URL.
+A provider declares actions and calls POST %%appUrl%%/api/v1/actions/introspect
+with Authorization: Bearer <app API key> and JSON {"token": "..."}. Response:
+{active, sub, client_id, client_name, scopes, expires_at, sandbox}; scopes lists
+only the provider's actions, otherwise active is false. API keys are live
+(21key_live_..., real tokens only) or test (21key_test_..., sandbox tokens only;
+needed for draft or pending actions). In production use a live key and reject
+sandbox: true. Key and secret changes need a sign-in within 30 minutes, else 428
+recent_sign_in_required.
 
-Public button clients use token_endpoint_auth_method=none. Authorization requests
-use response_type=code, the registered redirect_uri, state, a code_challenge,
-and code_challenge_method=S256. Verify state before exchanging the code. The
-token request repeats the redirect_uri and includes the original code_verifier.
+## Sandbox
 
-Available scopes:
+Each app has a test client ID for its owner and invited testers, with synthetic
+data. Test endpoints: %%appUrl%%/api/v1/sandbox/...
 
-- openid: required for OIDC; sub identifies the verified 21ID account.
-- profile: login, name, surname.
-- s21:campus: campus, wave, parallel.
-- email: personal_email.
-- phone: phone.
-- telegram: telegram_id.
-- offline_access: permits renewal when granted and the client supports refresh_token.
-
-Use a separate sandbox client ID for testing. Only the owner and accepted testers
-can authorize it. Sandbox clients receive synthetic values for granted scopes
-and a stable client-specific subject.
-
-Optional scopes can be declined. Claims with no value are omitted. A one-time
-grant does not issue a refresh token. Ongoing access requires explicit consent
-on the consent screen. A client with ongoing access may exchange its refresh
-token at /oauth2/token using grant_type=refresh_token, client_id, and
-refresh_token. Store any replacement refresh token. Students can revoke an
-application's access from the 21ID portal.
-
-## Service interface
-
-The login, consent, device, and logout pages run under https://app.21id.uz/auth.
-The service JSON schema documents its browser-bound status endpoint and health
-probes. Third-party apps integrate through the OIDC issuer or the embed script.
-
-## QR login
-
-Start the standard button flow and choose QR on the hosted login page.
-The student portal scans the code and approves or denies the second device.
-The original browser polls every two seconds and proceeds to consent after approval.
-The code expires after 120 seconds. Relying parties receive the normal OAuth callback.
-Never collect QR contents or polling credentials on the relying party.
-The Secure application badge requires a separate operator review.
+There are no webhooks.

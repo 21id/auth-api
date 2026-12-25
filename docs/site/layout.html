@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="%%lang%%">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="%%csp%%">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="%%description%%">
+  <meta name="color-scheme" content="light dark">
+  <title>%%title%% · 21ID</title>
+  <script src="%%root%%assets/theme.js"></script>
+  <link rel="stylesheet" href="%%root%%assets/styles.css">
+  %%scripts%%
+</head>
+<body data-root="%%root%%" data-page="%%page%%" data-copy="%%t_copy%%" data-copied="%%t_copied%%" data-nothing="%%t_nothing%%">
+  <a class="skip" href="#main">%%t_skip%%</a>
+  <header class="masthead">
+    <div class="wrap bar">
+      <a class="brand" href="index.html"><strong>21ID</strong><span>%%t_developers%%</span></a>
+      <div class="search" role="search">
+        <input type="search" id="search" placeholder="%%t_search%%" aria-label="%%t_search%%" autocomplete="off">
+        <ul id="search-results" hidden></ul>
+      </div>
+      <button type="button" class="ghost" id="menu" aria-expanded="false" aria-controls="site-nav">%%t_menu%%</button>
+      <nav id="site-nav" aria-label="21ID">
+        %%nav%%
+        <a href="%%other_url%%" lang="%%other_lang%%" hreflang="%%other_lang%%">%%t_other%%</a>
+        <a href="%%repoUrl%%">GitHub ↗</a>
+        <button type="button" class="ghost" id="theme" aria-label="%%t_theme%%" title="%%t_theme%%">◐</button>
+      </nav>
+    </div>
+  </header>
+  %%content%%
+</body>
+</html>

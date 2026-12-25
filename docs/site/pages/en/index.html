@@ -1,0 +1,309 @@
+<!-- Developer guide | Add Sign in with 21ID to your app: quick start, OAuth with PKCE, permissions, actions and messages. -->
+<div class="hero">
+  <div class="wrap">
+    <h1>Sign in with 21ID</h1>
+    <p>Sign-in for verified School 21 students, built on OpenID Connect. Use the ready button or any OAuth library.</p>
+    <p class="row"><a class="button" href="#quickstart">Quick start</a> <a href="console.html">Try it in the sandbox</a></p>
+  </div>
+</div>
+<div class="wrap layout">
+  <aside>
+    <nav aria-label="On this page">
+      <a href="#quickstart">Quick start</a>
+      <a href="#code">Sign-in with code + PKCE</a>
+      <a href="#permissions">Permissions</a>
+      <a href="#qr-device">QR and device sign-in</a>
+      <a href="#face">Face ID</a>
+      <a href="#messages">Delegated messages</a>
+      <a href="#actions">Your own actions</a>
+      <a href="#webhooks">Webhooks</a>
+      <a href="#errors">Errors</a>
+      <a href="#limits">Limits</a>
+      <a href="#security">Security checklist</a>
+      <a href="#changelog">Changelog</a>
+    </nav>
+  </aside>
+  <main id="main">
+    <section id="quickstart">
+      <h2>Quick start</h2>
+      <ol>
+        <li>Register your app in the <a href="console.html">console</a> or the <a href="%%appUrl%%/">21ID portal</a>. Give the exact HTTPS callback URL, a privacy policy, terms, and a reason for each optional permission except <code>offline_access</code>.</li>
+        <li>Test with the <strong>test client ID</strong> you get at once. Only you and testers you invite can sign in with it, and it returns made-up data.</li>
+        <li>Call the matching test endpoints under <code>%%appUrl%%/api/v1/sandbox/</code> with the test client's access token.</li>
+        <li>After review, switch to the production client ID.</li>
+      </ol>
+      <p>The shortest way is the button script. Put it on the sign-in page and on the callback page, both on your registered origin:</p>
+      <pre><code>&lt;script defer src="%%appUrl%%/auth/static/button.js"
+        data-client-id="YOUR_CLIENT_ID"
+        data-redirect-uri="https://example.org/callback"
+        data-scope="openid profile"&gt;&lt;/script&gt;
+
+&lt;script&gt;
+  // Register before the button script runs (use an external file if your CSP blocks inline code).
+  window.addEventListener("21id:success", ({ detail }) =&gt; {
+    console.log(detail.userinfo.sub); // stable account id
+  });
+  window.addEventListener("21id:error", ({ detail }) =&gt; console.log(detail.code));
+&lt;/script&gt;</code></pre>
+      <p>Add <code>data-variant="2"</code> to put the logo on the right. With a CSP, allow <code>%%appUrl%%</code> in <code>script-src</code>, <code>style-src</code>, <code>img-src</code>, and <code>%%issuer%%</code> in <code>connect-src</code>.</p>
+    </section>
+
+    <section id="code">
+      <h2>Sign-in with authorization code + PKCE</h2>
+      <p>Every client uses PKCE with S256. Read all endpoints from <a href="%%issuer%%/.well-known/openid-configuration">the discovery document</a>.</p>
+      <div class="table-wrap"><table>
+        <tbody>
+          <tr><th scope="row">Issuer</th><td><code>%%issuer%%</code></td></tr>
+          <tr><th scope="row">Authorize</th><td><code>GET %%issuer%%/oauth2/auth</code></td></tr>
+          <tr><th scope="row">Token</th><td><code>POST %%issuer%%/oauth2/token</code></td></tr>
+          <tr><th scope="row">User info</th><td><code>GET %%issuer%%/userinfo</code></td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>JavaScript (browser, public client)</h3>
+      <pre><code>const b64 = (bytes) =&gt; btoa(String.fromCharCode(...bytes))
+  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const random = () =&gt; b64(crypto.getRandomValues(new Uint8Array(32)));
+const config = { client_id: "YOUR_CLIENT_ID", redirect_uri: "https://example.org/callback" };
+
+async function signIn() {
+  const tx = { state: random(), nonce: random(), verifier: random() };
+  sessionStorage.setItem("oauth", JSON.stringify(tx));
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tx.verifier));
+  location.assign("%%issuer%%/oauth2/auth?" + new URLSearchParams({
+    ...config, response_type: "code", scope: "openid profile",
+    state: tx.state, nonce: tx.nonce,
+    code_challenge: b64(new Uint8Array(hash)), code_challenge_method: "S256",
+  }));
+}
+
+async function finish() {
+  const query = new URLSearchParams(location.search);
+  const tx = JSON.parse(sessionStorage.getItem("oauth"));
+  sessionStorage.removeItem("oauth");
+  if (!tx || query.get("state") !== tx.state) throw new Error("state mismatch");
+  if (query.has("error")) throw new Error(query.get("error"));
+  const response = await fetch("%%issuer%%/oauth2/token", {
+    method: "POST",
+    body: new URLSearchParams({ ...config, grant_type: "authorization_code",
+      code: query.get("code"), code_verifier: tx.verifier }),
+  });
+  if (!response.ok) throw new Error("token exchange failed");
+  return response.json(); // check the id_token nonce equals tx.nonce
+}</code></pre>
+
+      <h3>Python (server, public client)</h3>
+      <p>Uses <a href="https://docs.authlib.org/">Authlib</a>, which checks the ID token signature, issuer, audience, expiry and nonce for you.</p>
+      <pre><code># pip install authlib httpx starlette itsdangerous
+from authlib.integrations.starlette_client import OAuth
+
+oauth = OAuth()
+oauth.register(
+    "id21",
+    client_id="YOUR_CLIENT_ID",
+    server_metadata_url="%%issuer%%/.well-known/openid-configuration",
+    client_kwargs={"scope": "openid profile", "code_challenge_method": "S256",
+                   "token_endpoint_auth_method": "none"},
+)
+
+async def login(request):
+    return await oauth.id21.authorize_redirect(request, "https://example.org/callback")
+
+async def callback(request):
+    token = await oauth.id21.authorize_access_token(request)
+    request.session["sub"] = token["userinfo"]["sub"]</code></pre>
+
+      <h3>Server apps with a secret (confidential client)</h3>
+      <p>Register with client type <code>confidential</code> and create the secret in the console. It is shown once. Send it with HTTP Basic, still with PKCE, and never ship it to a browser or mobile app.</p>
+      <pre><code>curl -u "$CLIENT_ID:$CLIENT_SECRET" "%%issuer%%/oauth2/token" \
+  -d grant_type=authorization_code \
+  -d code="$CODE" \
+  -d redirect_uri="https://example.org/callback" \
+  -d code_verifier="$CODE_VERIFIER"</code></pre>
+
+      <h3>Refresh</h3>
+      <p>Request <code>offline_access</code> to act while the student is away. Send <code>grant_type=refresh_token</code> with the current refresh token, and keep the new one from the response.</p>
+    </section>
+
+    <section id="permissions">
+      <h2>Permissions</h2>
+      <p>Ask only for what you need. <code>openid</code> and <code>profile</code> are always included; the student can decline the rest, so check the granted <code>scope</code> in the token response.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Scope</th><th scope="col">You get</th></tr></thead>
+        <tbody>
+          <tr><td><code>openid</code></td><td>Sign-in and a stable <code>sub</code></td></tr>
+          <tr><td><code>profile</code></td><td><code>preferred_username</code>, <code>given_name</code>, <code>family_name</code> (also <code>login</code>, <code>name</code>, <code>surname</code>)</td></tr>
+          <tr><td><code>s21:campus</code></td><td><code>campus</code>, <code>wave</code>, <code>parallel</code></td></tr>
+          <tr><td><code>email</code></td><td><code>email</code> (also <code>personal_email</code>)</td></tr>
+          <tr><td><code>phone</code></td><td><code>phone_number</code> (also <code>phone</code>)</td></tr>
+          <tr><td><code>telegram</code></td><td><code>telegram_id</code></td></tr>
+          <tr><td><code>offline_access</code></td><td>A refresh token</td></tr>
+          <tr><td><code>directory:read</code></td><td><code>GET %%appUrl%%/api/v1/directory</code></td></tr>
+          <tr><td><code>contacts:read</code></td><td><code>GET %%appUrl%%/api/v1/me/contacts</code></td></tr>
+          <tr><td><code>communities:read</code></td><td><code>GET %%appUrl%%/api/v1/me/communities</code></td></tr>
+          <tr><td><code>card:read</code></td><td><code>GET %%appUrl%%/api/v1/me/card</code></td></tr>
+          <tr><td><code>school:read</code></td><td><code>GET %%appUrl%%/api/v1/me/school</code></td></tr>
+          <tr><td><code>messages:send</code></td><td>Send <a href="#messages">delegated messages</a> (sensitive)</td></tr>
+          <tr><td><code>app.&lt;provider&gt;.&lt;action&gt;</code></td><td><a href="#actions">Actions offered by other apps</a></td></tr>
+        </tbody>
+      </table></div>
+      <p>Empty values are left out. There are no <code>*_verified</code> claims. The live list with titles is at <a href="%%appUrl%%/auth/scopes"><code>/auth/scopes</code></a>. Students see their sign-ins and can remove your access in the portal.</p>
+    </section>
+
+    <section id="qr-device">
+      <h2>QR and device sign-in</h2>
+      <h3>QR: sign in on another screen</h3>
+      <p>Nothing to add. The student picks QR on the 21ID sign-in page, scans it with the portal on their phone, checks the app and approves. You get the usual code. The QR lives for two minutes.</p>
+      <h3>Device flow: screens without a keyboard or browser</h3>
+      <p>Enable <code>device_flow</code> when you register. Show the user code and address, then poll no faster than <code>interval</code>.</p>
+      <pre><code>curl "%%issuer%%/oauth2/device/auth" -d client_id="$CLIENT_ID" -d scope="openid profile"
+# -&gt; device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval
+
+curl "%%issuer%%/oauth2/token" \
+  -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
+  -d client_id="$CLIENT_ID" -d device_code="$DEVICE_CODE"
+# authorization_pending -&gt; wait; slow_down -&gt; wait longer; expired_token -&gt; start again</code></pre>
+    </section>
+
+    <section id="face">
+      <h2>Face ID as a sign-in method</h2>
+      <p>Students who turned Face ID on can use it to sign in to your app, the same way as Telegram. There is nothing to integrate and you never receive face images or face data.</p>
+      <p>The ID token's <code>amr</code> claim names the method used, for example <code>["face"]</code>. Treat it as information, not as a higher level of proof.</p>
+    </section>
+
+    <section id="messages">
+      <h2>Delegated messages</h2>
+      <p>With <code>messages:send</code>, your app can send a student a Telegram message in the signed-in student's name. The recipient always sees the sender and your app, and can block or report either.</p>
+      <ol>
+        <li>Once your app is approved, submit a message template in the <a href="console.html">console</a> and wait for review. Placeholders look like <code>{{room}}</code>.</li>
+        <li>Ask for <code>messages:send</code>.</li>
+        <li>Send with the student's access token. A new <code>idempotency_key</code> (UUID) per message; reuse it only when retrying.</li>
+      </ol>
+      <pre><code>curl "%%appUrl%%/api/v1/messages" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"template_id":"TEMPLATE_UUID","recipient":"nickname",
+       "values":{"room":"Mars"},"idempotency_key":"'"$(uuidgen)"'"}'
+# 202 Accepted: {"id":"…","status":"accepted"}</code></pre>
+      <p>Acceptance does not confirm delivery. Retrying an identical request with the same key returns the original ID; changing the request while reusing the key returns <code>409 idempotency_conflict</code>.</p>
+    </section>
+
+    <section id="actions">
+      <h2>Offer your own actions</h2>
+      <p>Your app can let other apps do something for a student in your service. Example: a timetable app books a room through a rooms app, in the student's name.</p>
+      <h3>Provider: the rooms app</h3>
+      <ol>
+        <li>In the console, create the action <code>book</code> with a short app slug such as <code>rooms</code>, and titles and descriptions in all five languages. The permission becomes <code>app.rooms.book</code>.</li>
+        <li>It works at once with test clients and a <strong>test</strong> API key. Submit it for review to use it in production. Approved actions cannot change.</li>
+        <li>Create API keys (shown once, server only). A <code>live</code> key answers only for real students' tokens; a <code>test</code> key only for sandbox tokens. Creating or revoking keys and changing secrets needs a sign-in within the last 30 minutes.</li>
+        <li>On every call, ask 21ID whether the token is valid for you:</li>
+      </ol>
+      <pre><code>import os
+import httpx
+
+API_KEY = os.environ["ID21_API_KEY"]  # in production: a live key, 21key_live_…
+
+def student_for_booking(access_token: str) -&gt; str:
+    info = httpx.post(
+        "%%appUrl%%/api/v1/actions/introspect",
+        headers={"Authorization": f"Bearer {API_KEY}"},
+        json={"token": access_token},
+        timeout=5,
+    ).raise_for_status().json()
+    # Never act on a sandbox token in production.
+    if not info["active"] or info["sandbox"] or "app.rooms.book" not in info["scopes"]:
+        raise PermissionError("not allowed")
+    return info["sub"]  # also: client_id, client_name, scopes, expires_at</code></pre>
+      <p>Only your own actions appear in <code>scopes</code>. A token with none of them, or from the other side of live and test, is reported as <code>{"active": false}</code>. Every active answer has <code>sandbox</code>: <code>true</code> means test data. In production, use a live key and reject sandbox answers; use a test key only in your test setup.</p>
+      <h3>Consumer: the timetable app</h3>
+      <ol>
+        <li>Add <code>app.rooms.book</code> to your app's permissions with a reason. Your app review covers it.</li>
+        <li>Request it in <code>scope</code>. The student sees “your app wants to book a room through Rooms” as a separate box, unchecked by default. Handle a refusal.</li>
+        <li>Call the provider's own API with the student's access token. The address below is an example; the provider documents the real one.</li>
+      </ol>
+      <pre><code>await fetch("https://rooms.example.org/api/bookings", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ room: "Mars", at: "2030-01-15T10:00:00Z" }),
+});</code></pre>
+    </section>
+
+    <section id="webhooks">
+      <h2>Webhooks</h2>
+      <p>21ID does not send webhooks. To learn that access was removed, handle <code>401</code> responses and a failed refresh.</p>
+    </section>
+
+    <section id="errors">
+      <h2>Errors</h2>
+      <h3>OAuth</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Error</th><th scope="col">What to do</th></tr></thead>
+        <tbody>
+          <tr><td><code>access_denied</code></td><td>The student said no. Offer to try again.</td></tr>
+          <tr><td><code>invalid_scope</code></td><td>Request only registered scopes.</td></tr>
+          <tr><td><code>invalid_grant</code></td><td>Code or refresh token used, expired or revoked. Sign in again.</td></tr>
+          <tr><td><code>invalid_client</code></td><td>Check the client ID, secret and client type.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>API</h3>
+      <p>When an error includes <code>code</code> and <code>message</code>, branch on the code. Other errors, such as request validation failures, may have only <code>detail</code>; fall back to the HTTP status. On paginated endpoints, pass the opaque <code>next</code> cursor back as <code>after</code>.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Status</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>401</td><td>Missing, expired or revoked token or key</td></tr>
+          <tr><td>403</td><td>The permission was not granted</td></tr>
+          <tr><td>404</td><td>Not found, or not yours</td></tr>
+          <tr><td>409</td><td>Conflict, for example an idempotency key reused with a different request</td></tr>
+          <tr><td>422</td><td>Invalid input</td></tr>
+          <tr><td>428</td><td><code>recent_sign_in_required</code>: sign in again (<code>prompt=login</code>), then retry key or secret changes</td></tr>
+          <tr><td>429</td><td>Limit reached; retry later</td></tr>
+          <tr><td>503</td><td>Temporary problem; retry with a pause</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="limits">
+      <h2>Limits</h2>
+      <div class="table-wrap"><table>
+        <tbody>
+          <tr><th scope="row">Access token</th><td>1 hour</td></tr>
+          <tr><th scope="row">Refresh token</th><td>30 days</td></tr>
+          <tr><th scope="row">Authorization code</th><td>10 minutes</td></tr>
+          <tr><th scope="row">QR and device codes</th><td>2 minutes; poll every 5 seconds or slower</td></tr>
+          <tr><th scope="row">Delegated messages</th><td>10 per sender, 100 per app, 3 per recipient, each per app per day</td></tr>
+          <tr><th scope="row">Directory API</th><td>1 request per second per app and student</td></tr>
+          <tr><th scope="row">Pending app requests</th><td>10 per developer</td></tr>
+          <tr><th scope="row">Actions / active API keys</th><td>50 / 10 per app</td></tr>
+          <tr><th scope="row">Tester invitation</th><td>Valid for 7 days</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="security">
+      <h2>Security checklist</h2>
+      <ul>
+        <li>Use PKCE S256, and a fresh <code>state</code> and <code>nonce</code> for every sign-in.</li>
+        <li>Validate the ID token: signature, issuer, audience, expiry, nonce.</li>
+        <li>Identify accounts by <code>sub</code>, never by nickname or email.</li>
+        <li>Keep tokens out of URLs, logs and persistent browser storage.</li>
+        <li>Keep client secrets and API keys on the server. Rotate them if exposed.</li>
+        <li>Providers: introspect every request and check the exact action scope.</li>
+        <li>Request the fewest permissions and handle each being declined.</li>
+      </ul>
+      <p>The “Secure application” badge means the operator recorded a code review. Registering a domain does not grant it.</p>
+    </section>
+
+    <section id="changelog">
+      <h2>Changelog</h2>
+      <h3>2026-12</h3>
+      <ul>
+        <li>New permissions: directory, contacts, communities, card, school data and delegated messages, with APIs under <code>/api/v1</code>.</li>
+        <li>Apps can offer actions to other apps, with live and test API keys and token introspection.</li>
+        <li>Standard claims <code>preferred_username</code>, <code>given_name</code>, <code>family_name</code>, <code>email</code>, <code>phone_number</code> added. The old names still work.</li>
+        <li>Confidential clients and device flow can be chosen at registration.</li>
+        <li>Face ID works as a sign-in method for apps.</li>
+        <li>New developer site with a sandbox console.</li>
+      </ul>
+    </section>
+  </main>
+</div>

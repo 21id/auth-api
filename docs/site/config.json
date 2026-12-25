@@ -1,0 +1,7 @@
+{
+  "docsUrl": "https://docs.21id.uz",
+  "issuer": "https://auth.21id.uz",
+  "appUrl": "https://app.21id.uz",
+  "clientId": "21id-docs",
+  "repoUrl": "https://github.com/21id/auth-api"
+}

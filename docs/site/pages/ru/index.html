@@ -1,0 +1,305 @@
+<!-- Руководство разработчика | Вход через 21ID для вашего приложения: быстрый старт, OAuth с PKCE, разрешения, действия и сообщения. -->
+<div class="hero">
+  <div class="wrap">
+    <h1>Вход через 21ID</h1>
+    <p>Вход для проверенных студентов Школы 21 на основе OpenID Connect. Возьмите готовую кнопку или любую OAuth-библиотеку.</p>
+    <p class="row"><a class="button" href="#quickstart">Быстрый старт</a> <a href="console.html">Попробовать в песочнице</a></p>
+  </div>
+</div>
+<div class="wrap layout">
+  <aside>
+    <nav aria-label="На этой странице">
+      <a href="#quickstart">Быстрый старт</a>
+      <a href="#code">Вход по коду + PKCE</a>
+      <a href="#permissions">Разрешения</a>
+      <a href="#qr-device">QR и вход с устройства</a>
+      <a href="#face">Face ID</a>
+      <a href="#messages">Сообщения от имени студента</a>
+      <a href="#actions">Свои действия</a>
+      <a href="#webhooks">Вебхуки</a>
+      <a href="#errors">Ошибки</a>
+      <a href="#limits">Лимиты</a>
+      <a href="#security">Чек-лист безопасности</a>
+      <a href="#changelog">Изменения</a>
+    </nav>
+  </aside>
+  <main id="main">
+    <section id="quickstart">
+      <h2>Быстрый старт</h2>
+      <ol>
+        <li>Зарегистрируйте приложение в <a href="console.html">песочнице</a> или на <a href="%%appUrl%%/">портале 21ID</a>. Укажите точный HTTPS-адрес возврата, политику конфиденциальности, условия и причину для каждого необязательного разрешения, кроме <code>offline_access</code>.</li>
+        <li>Проверяйте с <strong>тестовым client ID</strong> — он выдаётся сразу. Войти с ним можете только вы и приглашённые тестировщики, а данные в ответе выдуманные.</li>
+        <li>Вызывайте тестовые адреса <code>%%appUrl%%/api/v1/sandbox/</code> с access-токеном тестового клиента.</li>
+        <li>После проверки переключитесь на рабочий client ID.</li>
+      </ol>
+      <p>Самый короткий путь — скрипт кнопки. Подключите его на странице входа и на странице возврата, обе на зарегистрированном origin:</p>
+      <pre><code>&lt;script defer src="%%appUrl%%/auth/static/button.js"
+        data-client-id="YOUR_CLIENT_ID"
+        data-redirect-uri="https://example.org/callback"
+        data-scope="openid profile"&gt;&lt;/script&gt;
+
+&lt;script&gt;
+  // Register before the button script runs (use an external file if your CSP blocks inline code).
+  window.addEventListener("21id:success", ({ detail }) =&gt; {
+    console.log(detail.userinfo.sub); // stable account id
+  });
+  window.addEventListener("21id:error", ({ detail }) =&gt; console.log(detail.code));
+&lt;/script&gt;</code></pre>
+      <p>Добавьте <code>data-variant="2"</code>, чтобы логотип был справа. Если есть CSP, разрешите <code>%%appUrl%%</code> в <code>script-src</code>, <code>style-src</code>, <code>img-src</code> и <code>%%issuer%%</code> в <code>connect-src</code>.</p>
+    </section>
+
+    <section id="code">
+      <h2>Вход по коду авторизации + PKCE</h2>
+      <p>Все клиенты используют PKCE с S256. Адреса берите из <a href="%%issuer%%/.well-known/openid-configuration">discovery-документа</a>.</p>
+      <div class="table-wrap"><table>
+        <tbody>
+          <tr><th scope="row">Issuer</th><td><code>%%issuer%%</code></td></tr>
+          <tr><th scope="row">Авторизация</th><td><code>GET %%issuer%%/oauth2/auth</code></td></tr>
+          <tr><th scope="row">Токен</th><td><code>POST %%issuer%%/oauth2/token</code></td></tr>
+          <tr><th scope="row">Данные пользователя</th><td><code>GET %%issuer%%/userinfo</code></td></tr>
+        </tbody>
+      </table></div>
+      <h3>JavaScript (браузер, публичный клиент)</h3>
+      <pre><code>const b64 = (bytes) =&gt; btoa(String.fromCharCode(...bytes))
+  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const random = () =&gt; b64(crypto.getRandomValues(new Uint8Array(32)));
+const config = { client_id: "YOUR_CLIENT_ID", redirect_uri: "https://example.org/callback" };
+
+async function signIn() {
+  const tx = { state: random(), nonce: random(), verifier: random() };
+  sessionStorage.setItem("oauth", JSON.stringify(tx));
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tx.verifier));
+  location.assign("%%issuer%%/oauth2/auth?" + new URLSearchParams({
+    ...config, response_type: "code", scope: "openid profile",
+    state: tx.state, nonce: tx.nonce,
+    code_challenge: b64(new Uint8Array(hash)), code_challenge_method: "S256",
+  }));
+}
+
+async function finish() {
+  const query = new URLSearchParams(location.search);
+  const tx = JSON.parse(sessionStorage.getItem("oauth"));
+  sessionStorage.removeItem("oauth");
+  if (!tx || query.get("state") !== tx.state) throw new Error("state mismatch");
+  if (query.has("error")) throw new Error(query.get("error"));
+  const response = await fetch("%%issuer%%/oauth2/token", {
+    method: "POST",
+    body: new URLSearchParams({ ...config, grant_type: "authorization_code",
+      code: query.get("code"), code_verifier: tx.verifier }),
+  });
+  if (!response.ok) throw new Error("token exchange failed");
+  return response.json(); // check the id_token nonce equals tx.nonce
+}</code></pre>
+      <h3>Python (сервер, публичный клиент)</h3>
+      <p><a href="https://docs.authlib.org/">Authlib</a> сама проверяет подпись ID-токена, issuer, audience, срок и nonce.</p>
+      <pre><code># pip install authlib httpx starlette itsdangerous
+from authlib.integrations.starlette_client import OAuth
+
+oauth = OAuth()
+oauth.register(
+    "id21",
+    client_id="YOUR_CLIENT_ID",
+    server_metadata_url="%%issuer%%/.well-known/openid-configuration",
+    client_kwargs={"scope": "openid profile", "code_challenge_method": "S256",
+                   "token_endpoint_auth_method": "none"},
+)
+
+async def login(request):
+    return await oauth.id21.authorize_redirect(request, "https://example.org/callback")
+
+async def callback(request):
+    token = await oauth.id21.authorize_access_token(request)
+    request.session["sub"] = token["userinfo"]["sub"]</code></pre>
+      <h3>Сервер с секретом (confidential-клиент)</h3>
+      <p>Зарегистрируйте приложение с типом <code>confidential</code> и создайте секрет в песочнице. Его покажут один раз. Передавайте его через HTTP Basic вместе с PKCE и никогда не кладите в браузер или мобильное приложение.</p>
+      <pre><code>curl -u "$CLIENT_ID:$CLIENT_SECRET" "%%issuer%%/oauth2/token" \
+  -d grant_type=authorization_code \
+  -d code="$CODE" \
+  -d redirect_uri="https://example.org/callback" \
+  -d code_verifier="$CODE_VERIFIER"</code></pre>
+      <h3>Обновление токена</h3>
+      <p>Запросите <code>offline_access</code>, чтобы действовать без участия студента. Отправьте <code>grant_type=refresh_token</code> с текущим refresh-токеном и сохраните новый из ответа.</p>
+    </section>
+
+    <section id="permissions">
+      <h2>Разрешения</h2>
+      <p>Просите только нужное. <code>openid</code> и <code>profile</code> выдаются всегда; от остальных студент может отказаться, поэтому проверяйте <code>scope</code> в ответе с токеном.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Scope</th><th scope="col">Что вы получаете</th></tr></thead>
+        <tbody>
+          <tr><td><code>openid</code></td><td>Вход и постоянный <code>sub</code></td></tr>
+          <tr><td><code>profile</code></td><td><code>preferred_username</code>, <code>given_name</code>, <code>family_name</code> (также <code>login</code>, <code>name</code>, <code>surname</code>)</td></tr>
+          <tr><td><code>s21:campus</code></td><td><code>campus</code>, <code>wave</code>, <code>parallel</code></td></tr>
+          <tr><td><code>email</code></td><td><code>email</code> (также <code>personal_email</code>)</td></tr>
+          <tr><td><code>phone</code></td><td><code>phone_number</code> (также <code>phone</code>)</td></tr>
+          <tr><td><code>telegram</code></td><td><code>telegram_id</code></td></tr>
+          <tr><td><code>offline_access</code></td><td>Refresh-токен</td></tr>
+          <tr><td><code>directory:read</code></td><td><code>GET %%appUrl%%/api/v1/directory</code></td></tr>
+          <tr><td><code>contacts:read</code></td><td><code>GET %%appUrl%%/api/v1/me/contacts</code></td></tr>
+          <tr><td><code>communities:read</code></td><td><code>GET %%appUrl%%/api/v1/me/communities</code></td></tr>
+          <tr><td><code>card:read</code></td><td><code>GET %%appUrl%%/api/v1/me/card</code></td></tr>
+          <tr><td><code>school:read</code></td><td><code>GET %%appUrl%%/api/v1/me/school</code></td></tr>
+          <tr><td><code>messages:send</code></td><td>Отправка <a href="#messages">сообщений от имени студента</a> (чувствительное)</td></tr>
+          <tr><td><code>app.&lt;provider&gt;.&lt;action&gt;</code></td><td><a href="#actions">Действия других приложений</a></td></tr>
+        </tbody>
+      </table></div>
+      <p>Пустые значения не передаются. Claims вида <code>*_verified</code> нет. Актуальный список с названиями — <a href="%%appUrl%%/auth/scopes"><code>/auth/scopes</code></a>. Студент видит свои входы на портале и может отозвать ваш доступ.</p>
+    </section>
+
+    <section id="qr-device">
+      <h2>QR и вход с устройства</h2>
+      <h3>QR: вход на другом экране</h3>
+      <p>Ничего добавлять не нужно. Студент выбирает QR на странице входа 21ID, сканирует его порталом с телефона, проверяет приложение и подтверждает. Вы получаете обычный код. QR действует две минуты.</p>
+      <h3>Device flow: экраны без клавиатуры или браузера</h3>
+      <p>Включите <code>device_flow</code> при регистрации. Покажите код и адрес, затем опрашивайте не чаще <code>interval</code>.</p>
+      <pre><code>curl "%%issuer%%/oauth2/device/auth" -d client_id="$CLIENT_ID" -d scope="openid profile"
+# -&gt; device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval
+
+curl "%%issuer%%/oauth2/token" \
+  -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
+  -d client_id="$CLIENT_ID" -d device_code="$DEVICE_CODE"
+# authorization_pending -&gt; wait; slow_down -&gt; wait longer; expired_token -&gt; start again</code></pre>
+    </section>
+
+    <section id="face">
+      <h2>Face ID как способ входа</h2>
+      <p>Студенты, включившие Face ID, могут входить с ним в ваше приложение так же, как через Telegram. Интегрировать ничего не нужно, снимки и данные лица вам не передаются.</p>
+      <p>Claim <code>amr</code> в ID-токене называет способ входа, например <code>["face"]</code>. Это справочная информация, а не более высокий уровень проверки.</p>
+    </section>
+
+    <section id="messages">
+      <h2>Сообщения от имени студента</h2>
+      <p>С разрешением <code>messages:send</code> приложение может отправить студенту сообщение в Telegram от имени вошедшего студента. Получатель всегда видит отправителя и ваше приложение и может заблокировать их или пожаловаться.</p>
+      <ol>
+        <li>После одобрения приложения отправьте шаблон сообщения на проверку в <a href="console.html">песочнице</a> и дождитесь решения. Подстановки выглядят как <code>{{room}}</code>.</li>
+        <li>Запросите <code>messages:send</code>.</li>
+        <li>Отправляйте с access-токеном студента. Для каждого сообщения новый <code>idempotency_key</code> (UUID); повторяйте его только при повторной попытке.</li>
+      </ol>
+      <pre><code>curl "%%appUrl%%/api/v1/messages" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"template_id":"TEMPLATE_UUID","recipient":"nickname",
+       "values":{"room":"Mars"},"idempotency_key":"'"$(uuidgen)"'"}'
+# 202 Accepted: {"id":"…","status":"accepted"}</code></pre>
+      <p>Приём запроса не подтверждает доставку. Повтор такого же запроса с тем же ключом вернёт исходный ID; если изменить запрос, не меняя ключ, API вернёт <code>409 idempotency_conflict</code>.</p>
+    </section>
+
+    <section id="actions">
+      <h2>Свои действия</h2>
+      <p>Ваше приложение может позволить другим приложениям делать что-то у вас от имени студента. Пример: приложение расписания бронирует переговорку через приложение переговорок.</p>
+      <h3>Провайдер: приложение переговорок</h3>
+      <ol>
+        <li>В песочнице создайте действие <code>book</code> с коротким slug приложения, например <code>rooms</code>, с названиями и описаниями на всех пяти языках. Получится разрешение <code>app.rooms.book</code>.</li>
+        <li>С тестовыми клиентами и <strong>тестовым</strong> API-ключом оно работает сразу. Для работы в проде отправьте на проверку. Одобренные действия изменить нельзя.</li>
+        <li>Создайте API-ключи (показываются один раз, только для сервера). Ключ <code>live</code> отвечает только по токенам настоящих студентов, ключ <code>test</code> — только по токенам песочницы. Чтобы создать или отозвать ключ и сменить секрет, нужно было войти не раньше 30 минут назад.</li>
+        <li>При каждом вызове спрашивайте 21ID, годится ли токен для вас:</li>
+      </ol>
+      <pre><code>import os
+import httpx
+
+API_KEY = os.environ["ID21_API_KEY"]  # in production: a live key, 21key_live_…
+
+def student_for_booking(access_token: str) -&gt; str:
+    info = httpx.post(
+        "%%appUrl%%/api/v1/actions/introspect",
+        headers={"Authorization": f"Bearer {API_KEY}"},
+        json={"token": access_token},
+        timeout=5,
+    ).raise_for_status().json()
+    # Never act on a sandbox token in production.
+    if not info["active"] or info["sandbox"] or "app.rooms.book" not in info["scopes"]:
+        raise PermissionError("not allowed")
+    return info["sub"]  # also: client_id, client_name, scopes, expires_at</code></pre>
+      <p>В <code>scopes</code> попадают только ваши действия. Если их в токене нет или ключ не того режима (live или test), ответ — <code>{"active": false}</code>. В каждом активном ответе есть <code>sandbox</code>: <code>true</code> значит тестовые данные. В проде используйте live-ключ и отклоняйте sandbox-ответы; test-ключ — только в тестовом окружении.</p>
+      <h3>Потребитель: приложение расписания</h3>
+      <ol>
+        <li>Добавьте <code>app.rooms.book</code> в разрешения приложения и укажите причину. Это входит в проверку приложения.</li>
+        <li>Запросите его в <code>scope</code>. Студент увидит «приложение хочет забронировать переговорку через Rooms» отдельным пунктом, по умолчанию не отмеченным. Обработайте отказ.</li>
+        <li>Вызывайте API провайдера с access-токеном студента. Адрес ниже — пример; настоящий описывает провайдер.</li>
+      </ol>
+      <pre><code>await fetch("https://rooms.example.org/api/bookings", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ room: "Mars", at: "2030-01-15T10:00:00Z" }),
+});</code></pre>
+    </section>
+
+    <section id="webhooks">
+      <h2>Вебхуки</h2>
+      <p>21ID не отправляет вебхуки. Чтобы узнать об отзыве доступа, обрабатывайте ответы <code>401</code> и неудачное обновление токена.</p>
+    </section>
+
+    <section id="errors">
+      <h2>Ошибки</h2>
+      <h3>OAuth</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Ошибка</th><th scope="col">Что делать</th></tr></thead>
+        <tbody>
+          <tr><td><code>access_denied</code></td><td>Студент отказался. Предложите попробовать снова.</td></tr>
+          <tr><td><code>invalid_scope</code></td><td>Запрашивайте только зарегистрированные разрешения.</td></tr>
+          <tr><td><code>invalid_grant</code></td><td>Код или refresh-токен использован, истёк или отозван. Войдите заново.</td></tr>
+          <tr><td><code>invalid_client</code></td><td>Проверьте client ID, секрет и тип клиента.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>API</h3>
+      <p>Если ошибка содержит <code>code</code> и <code>message</code>, обрабатывайте её по коду. У других ошибок, например при проверке запроса, может быть только поле <code>detail</code>: ориентируйтесь на HTTP-статус. В списках с постраничной выдачей передавайте непрозрачный курсор <code>next</code> в параметре <code>after</code>.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Статус</th><th scope="col">Значение</th></tr></thead>
+        <tbody>
+          <tr><td>401</td><td>Нет токена или ключа, он истёк или отозван</td></tr>
+          <tr><td>403</td><td>Разрешение не выдано</td></tr>
+          <tr><td>404</td><td>Не найдено или не ваше</td></tr>
+          <tr><td>409</td><td>Конфликт, например тот же ключ идемпотентности для другого запроса</td></tr>
+          <tr><td>422</td><td>Неверные данные</td></tr>
+          <tr><td>428</td><td><code>recent_sign_in_required</code>: войдите снова (<code>prompt=login</code>) и повторите изменение ключа или секрета</td></tr>
+          <tr><td>429</td><td>Достигнут лимит; повторите позже</td></tr>
+          <tr><td>503</td><td>Временный сбой; повторите с паузой</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="limits">
+      <h2>Лимиты</h2>
+      <div class="table-wrap"><table>
+        <tbody>
+          <tr><th scope="row">Access-токен</th><td>1 час</td></tr>
+          <tr><th scope="row">Refresh-токен</th><td>30 дней</td></tr>
+          <tr><th scope="row">Код авторизации</th><td>10 минут</td></tr>
+          <tr><th scope="row">QR и коды устройства</th><td>2 минуты; опрос не чаще раза в 5 секунд</td></tr>
+          <tr><th scope="row">Сообщения от имени студента</th><td>10 на отправителя, 100 на приложение, 3 на получателя — по каждому приложению в день</td></tr>
+          <tr><th scope="row">API каталога</th><td>1 запрос в секунду на приложение и студента</td></tr>
+          <tr><th scope="row">Заявки на проверке</th><td>10 на разработчика</td></tr>
+          <tr><th scope="row">Действия / активные API-ключи</th><td>50 / 10 на приложение</td></tr>
+          <tr><th scope="row">Приглашение тестировщика</th><td>Действует 7 дней</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="security">
+      <h2>Чек-лист безопасности</h2>
+      <ul>
+        <li>PKCE S256 и новые <code>state</code> и <code>nonce</code> при каждом входе.</li>
+        <li>Проверяйте ID-токен: подпись, issuer, audience, срок, nonce.</li>
+        <li>Различайте аккаунты по <code>sub</code>, а не по нику или email.</li>
+        <li>Не кладите токены в URL, логи и постоянное хранилище браузера.</li>
+        <li>Секреты и API-ключи держите на сервере. При утечке меняйте.</li>
+        <li>Провайдерам: делайте introspect на каждый запрос и проверяйте точный scope действия.</li>
+        <li>Просите минимум разрешений и обрабатывайте отказ от каждого.</li>
+      </ul>
+      <p>Значок «Secure application» означает, что оператор отметил проведённую проверку кода. Сама регистрация домена его не даёт.</p>
+    </section>
+
+    <section id="changelog">
+      <h2>Изменения</h2>
+      <h3>2026-12</h3>
+      <ul>
+        <li>Новые разрешения: каталог студентов, контакты, сообщества, карта, данные школы и сообщения от имени студента; API под <code>/api/v1</code>.</li>
+        <li>Приложения могут предлагать действия другим приложениям: live- и test-ключи API и интроспекция токенов.</li>
+        <li>Добавлены стандартные claims <code>preferred_username</code>, <code>given_name</code>, <code>family_name</code>, <code>email</code>, <code>phone_number</code>. Старые имена работают.</li>
+        <li>При регистрации можно выбрать confidential-клиент и device flow.</li>
+        <li>Face ID работает как способ входа в приложения.</li>
+        <li>Новый сайт разработчиков с песочницей.</li>
+      </ul>
+    </section>
+  </main>
+</div>
