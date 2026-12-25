@@ -1,4 +1,5 @@
-from functools import lru_cache
+from functools import cached_property, lru_cache
+from ipaddress import IPv4Network, IPv6Network, ip_network
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
@@ -53,6 +54,14 @@ class Settings(BaseSettings):
     hardware_vault_token: SecretStr = SecretStr("")
     hardware_vault_mount: str = Field(default="secret", pattern=r"^[a-zA-Z0-9_-]+$")
 
+    # Comma-separated CIDRs of the reverse proxies whose X-Forwarded-For is believed.
+    trusted_proxies: str = ""
+    # Local MaxMind-format city database; empty or missing shows "location unknown".
+    geoip_database_path: str = ""
+    face_signin_enabled: bool = False
+    # OAuth client of the developer docs, the only one that may ask for apps:manage.
+    docs_client_id: str = "21id-docs"
+
     # Signs CSRF tokens and OTP hashes. Independent from the channel secret.
     session_secret: SecretStr = SecretStr(_DEV_SESSION_SECRET)
     remember_login: bool = False
@@ -65,11 +74,14 @@ class Settings(BaseSettings):
     otp_max_tries: int = Field(default=5, ge=1)
     max_attempts_per_challenge: int = Field(default=3, ge=1)
 
-    # Throttles (Redis). Per user: one open attempt, N starts per window, cool-down after "not me".
+    # Throttles (Redis), per source IP and per source+student: one open attempt, N starts per
+    # window, cool-down after "not me". Unfamiliar sources also share a budget per student.
     limit_ip_starts: int = Field(default=30, ge=1)
     limit_ip_window_seconds: int = Field(default=600, ge=1)
     limit_user_starts: int = Field(default=5, ge=1)
     limit_user_window_seconds: int = Field(default=600, ge=1)
+    limit_target_starts: int = Field(default=10, ge=1)
+    known_source_seconds: int = Field(default=2_592_000, ge=1)
     not_me_cooldown_seconds: int = Field(default=900, ge=1)
     not_me_cooldown_max_seconds: int = Field(default=86_400, ge=1)
     otp_failure_budget: int = Field(default=10, ge=1)
@@ -88,11 +100,24 @@ class Settings(BaseSettings):
             ip_window_seconds=self.limit_ip_window_seconds,
             user_starts=self.limit_user_starts,
             user_window_seconds=self.limit_user_window_seconds,
+            target_starts=self.limit_target_starts,
+            known_source_seconds=self.known_source_seconds,
             not_me_cooldown_seconds=self.not_me_cooldown_seconds,
             not_me_cooldown_max_seconds=self.not_me_cooldown_max_seconds,
             otp_failure_budget=self.otp_failure_budget,
             otp_failure_window_seconds=self.otp_failure_window_seconds,
         )
+
+    @cached_property
+    def trusted_proxy_networks(self) -> tuple[IPv4Network | IPv6Network, ...]:
+        networks = tuple(
+            ip_network(value, strict=False)
+            for value in self.trusted_proxies.replace(",", " ").split()
+        )
+        if any(network.prefixlen == 0 for network in networks):
+            msg = "trusted_proxies must not trust every address"
+            raise ValueError(msg)
+        return networks
 
     @property
     def cookie_secure(self) -> bool:
@@ -124,6 +149,13 @@ class Settings(BaseSettings):
             msg = "auth_channel_secret and session_secret must differ"
             raise ValueError(msg)
         self._check_hardware()
+        # Parsing also rejects a bad list at startup.
+        if not self.trusted_proxy_networks and self.cookie_secure:
+            msg = (
+                "TRUSTED_PROXIES is required in staging and production: list the CIDRs of your"
+                " reverse proxies, or every student shares one address"
+            )
+            raise ValueError(msg)
         return self
 
     def _check_hardware(self) -> None:

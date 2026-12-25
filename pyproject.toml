@@ -11,6 +11,7 @@ dependencies = [
     "fido2==2.3.0",
     "httpx==0.28.1",
     "jinja2==3.1.6",
+    "maxminddb==3.3.0",
     "pydantic-settings==2.16.2",
     "pymongo==4.19.0",
     "python-multipart==0.0.33",
@@ -52,7 +53,7 @@ ignore = [
 "tests/**" = ["S101", "S105", "S106", "PLR2004", "ANN401", "ARG001", "ARG002", "SLF001"]
 # FastAPI/Pydantic resolve annotations at runtime.
 "app/api/**" = ["TC001", "TC002", "TC003"]
-"app/api/i18n.py" = ["E501", "RUF001"]
+"app/api/i18n*.py" = ["E501", "RUF001"]
 "scripts/**" = ["INP001", "T201"]
 # Deliberate: app.logging is the package-local logging setup, imported by absolute path.
 "app/logging.py" = ["A005"]
