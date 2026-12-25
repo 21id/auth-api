@@ -27,6 +27,7 @@ from app.api.routers import (
     portal,
     qr,
     scopes,
+    terminal,
 )
 from app.api.web import BASE, render
 from app.application.claims import ClaimsService
@@ -39,6 +40,7 @@ from app.application.logout import LogoutService
 from app.application.portal import PortalLogin
 from app.application.qr import QRLogin
 from app.application.results import handle_result
+from app.application.terminal import TerminalLogin
 from app.config import Settings, get_settings
 from app.domain.methods import (
     EmailOtpMethod,
@@ -219,6 +221,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
             app.state.portal_login = portal_login
             app.state.qr = qr_login
+            app.state.terminal = TerminalLogin(
+                db["auth_qr"],
+                qr_login.users,
+                qr_login.audit,
+                qr_login.hardware,
+                settings.terminal_public_origin,
+            )
             app.state.hardware = hardware_service
             app.state.issuance_keys = _build_issuance_keys(settings, db, vault)
             app.state.services = services
@@ -286,6 +295,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         attempts.router,
         login.router,
         qr.router,
+        terminal.router,
         hardware.router,
         issuance_keys.router,
         portal.router,

@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     issuance_portal_token: SecretStr = SecretStr("")
     issuance_admin_ids: str = ""
     hardware_portal_token: SecretStr = SecretStr("")
+    terminal_api_token: SecretStr = SecretStr("")
+    terminal_public_origin: str = "https://auth.21id.uz"
     hardware_reader_token: SecretStr = SecretStr("")
     hardware_vault_url: str = ""
     hardware_vault_token: SecretStr = SecretStr("")
@@ -129,13 +131,15 @@ class Settings(BaseSettings):
         reader = self.hardware_reader_token.get_secret_value()
         vault = self.hardware_vault_token.get_secret_value()
         issuance = self.issuance_portal_token.get_secret_value()
-        if len({value for value in (portal, reader, vault, issuance) if value}) != sum(
-            bool(value) for value in (portal, reader, vault, issuance)
+        terminal = self.terminal_api_token.get_secret_value()
+        if len({value for value in (portal, reader, vault, issuance, terminal) if value}) != sum(
+            bool(value) for value in (portal, reader, vault, issuance, terminal)
         ):
             msg = "hardware credentials must be independent"
             raise ValueError(msg)
         if any(
-            value and len(value.encode()) < MIN_SECRET_BYTES for value in (portal, reader, issuance)
+            value and len(value.encode()) < MIN_SECRET_BYTES
+            for value in (portal, reader, issuance, terminal)
         ):
             msg = "hardware portal and reader tokens must be at least 32 bytes"
             raise ValueError(msg)
