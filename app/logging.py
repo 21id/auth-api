@@ -6,6 +6,10 @@ from datetime import UTC, datetime
 from typing import override
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
+# (client IP, user agent) of the current request, for security events.
+client_var: ContextVar[tuple[str | None, str | None]] = ContextVar("client", default=(None, None))
+# The student or admin acting through the portal bridge, when it is forwarded.
+actor_var: ContextVar[str | None] = ContextVar("actor", default=None)
 
 _RESERVED = frozenset(logging.makeLogRecord({}).__dict__) | {"message", "asctime", "taskName"}
 
