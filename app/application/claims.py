@@ -1,47 +1,116 @@
-"""Read-only scope catalog and the scope -> claims mapping."""
+"""The scope registry and the scope -> claims mapping."""
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Protocol
+
+from app.application.scope_texts import TEXTS
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping
 
     from app.domain.user import UserView
+
+DEFAULT_LANGUAGE = "en"
+# Only the first-party documentation client may hold these scopes.
+DOCS_ONLY_SCOPES = frozenset({"apps:manage"})
+
+
+@dataclass(frozen=True, slots=True)
+class Provider:
+    """The app whose API a cross-app `app.<slug>.<action>` scope opens."""
+
+    app_id: str
+    name: str
 
 
 @dataclass(frozen=True, slots=True)
 class ScopeSpec:
     name: str
-    claims: tuple[str, ...]
+    claims: tuple[str, ...] = ()
     locked: bool = False
+    sensitive: bool = False
+    titles: Mapping[str, str] = field(default_factory=dict)
+    descriptions: Mapping[str, str] = field(default_factory=dict)
+    provider: Provider | None = None
+
+    def title(self, lang: str) -> str:
+        return self.titles.get(lang) or self.titles.get(DEFAULT_LANGUAGE) or self.name
+
+    def description(self, lang: str) -> str:
+        return self.descriptions.get(lang) or self.descriptions.get(DEFAULT_LANGUAGE) or ""
 
 
-# claim name -> UserView attribute
-_CLAIM_SOURCE: dict[str, str] = {
-    "login": "login",
-    "name": "name",
-    "surname": "surname",
-    "campus": "campus",
-    "wave": "wave",
-    "parallel": "parallel",
-    "personal_email": "personal_email",
-    "phone": "phone",
-    "telegram_id": "telegram_id",
-}
+class AppActions(Protocol):
+    async def actions(self, ids: Collection[str] | None, *, sandbox: bool) -> list[ScopeSpec]:
+        """Cross-app scopes by id (all when None); unapproved ones only for sandbox clients."""
+        ...
+
+    async def profile(self, client_id: str) -> AppProfile:
+        """Return what the developer registered to be shown on the consent screen."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class AppProfile:
+    description: str = ""
+    privacy_url: str = ""
+    tos_url: str = ""
+    # The developer's own words on why each scope is needed.
+    reasons: Mapping[str, str] = field(default_factory=dict)
+
+
+def _builtin(name: str, *claims: str, locked: bool = False, sensitive: bool = False) -> ScopeSpec:
+    titles, descriptions = TEXTS[name]
+    return ScopeSpec(name, claims, locked, sensitive, titles, descriptions)
+
 
 DEFAULT_CATALOG: dict[str, ScopeSpec] = {
     spec.name: spec
     for spec in (
-        ScopeSpec("openid", (), locked=True),
-        ScopeSpec("profile", ("login", "name", "surname"), locked=True),
-        ScopeSpec("s21:campus", ("campus", "wave", "parallel")),
-        ScopeSpec("email", ("personal_email",)),
-        ScopeSpec("phone", ("phone",)),
-        ScopeSpec("telegram", ("telegram_id",)),
-        ScopeSpec("offline_access", ()),
+        _builtin("openid", locked=True),
+        _builtin(
+            "profile",
+            "login",
+            "name",
+            "surname",
+            "preferred_username",
+            "given_name",
+            "family_name",
+            locked=True,
+        ),
+        _builtin("s21:campus", "campus", "wave", "parallel"),
+        _builtin("email", "personal_email", "email"),
+        _builtin("phone", "phone", "phone_number"),
+        _builtin("telegram", "telegram_id"),
+        _builtin("offline_access"),
+        _builtin("directory:read"),
+        _builtin("contacts:read"),
+        _builtin("communities:read"),
+        _builtin("card:read"),
+        _builtin("school:read"),
+        _builtin("messages:send", sensitive=True),
+        _builtin("apps:manage", sensitive=True),
     )
 }
 
+# claim name -> UserView attribute. Older names stay for existing clients next to the
+# standard OIDC ones. No `*_verified` claim: nothing proves the personal e-mail or phone.
+_CLAIM_SOURCE: dict[str, str] = {
+    "login": "login",
+    "preferred_username": "login",
+    "name": "name",
+    "given_name": "name",
+    "surname": "surname",
+    "family_name": "surname",
+    "campus": "campus",
+    "wave": "wave",
+    "parallel": "parallel",
+    "personal_email": "personal_email",
+    "email": "personal_email",
+    "phone": "phone",
+    "phone_number": "phone",
+    "telegram_id": "telegram_id",
+}
 
 _SANDBOX_VALUES: dict[str, object] = {
     "login": "teststudent",
@@ -70,16 +139,8 @@ class ClaimsService:
             if spec is None:
                 continue
             for claim in spec.claims:
-                value = _SANDBOX_VALUES[claim] if sandbox else getattr(user, _CLAIM_SOURCE[claim])
+                source = _CLAIM_SOURCE[claim]
+                value = _SANDBOX_VALUES[source] if sandbox else getattr(user, source)
                 if value is not None and value != "":
                     claims[claim] = value
         return claims
-
-    def grantable(self, requested: Iterable[str], selected: Iterable[str]) -> list[str]:
-        """Locked scopes are always granted; optional ones only if selected. Unknown are dropped."""
-        chosen = set(selected)
-        return [
-            scope
-            for scope in requested
-            if (spec := self.catalog.get(scope)) is not None and (spec.locked or scope in chosen)
-        ]

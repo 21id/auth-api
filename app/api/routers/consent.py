@@ -9,6 +9,7 @@ from app.api.deps import ServicesDep
 from app.api.routers.portal import photo_of
 from app.api.ua import device_hint
 from app.api.web import (
+    BINDING_COOKIE,
     account_restart,
     client_icon,
     language,
@@ -32,9 +33,13 @@ def _complaint_url(request: Request, client_id: str) -> str:
 
 @router.get("")
 async def consent_page(request: Request, consent_challenge: str, services: ServicesDep) -> Response:
-    result = await services.consent.begin(
-        consent_challenge, device_hint=device_hint(request.headers.get("user-agent"))
-    )
+    hint = device_hint(request.headers.get("user-agent"))
+    # The student may already have answered in Telegram while signing in.
+    if url := await services.login.chat_consent(
+        consent_challenge, request.cookies.get(BINDING_COOKIE), device_hint=hint
+    ):
+        return redirect(url)
+    result = await services.consent.begin(consent_challenge, device_hint=hint)
     if not isinstance(result, ConsentPrompt):
         return redirect(result.url)
     client = result.consent.client
@@ -44,8 +49,11 @@ async def consent_page(request: Request, consent_challenge: str, services: Servi
         challenge=consent_challenge,
         client=client,
         domain=result.domain,
+        app=result.app,
         locked=result.locked,
         optional=result.optional,
+        actions=result.actions,
+        ongoing=result.ongoing,
         user=result.user,
         login=result.user.login,
         icon=client_icon(client.id),
