@@ -8,7 +8,7 @@ OAuth 2.0 / OpenID Connect login and consent service for [21ID](https://github.c
 - Read-only scopes: `openid`, `profile` (login, name, surname), `s21:campus` (campus, wave, parallel), `email` (personal e-mail), `phone`, `telegram` (Telegram ID). Public `sub` is the user's Mongo `_id` in hex. `offline_access` is optional and allows ongoing access when the student explicitly grants it.
 - The bot talks to this service over Redis streams, HMAC-signed: [`docs/contracts/bot-auth-channel.md`](docs/contracts/bot-auth-channel.md).
 
-See the [developer guide](https://21id.github.io/auth-api/), [`llm.txt`](docs/site/llm.txt), [architecture](docs/architecture.md), and [ADRs](docs/adr/).
+See the [developer guide](https://docs.21id.uz/), [`llm.txt`](docs/site/llm.txt), [architecture](docs/architecture.md), and [ADRs](docs/adr/).
 
 ## Embed the 21ID sign-in button
 
@@ -36,7 +36,7 @@ docker compose up -d hydra mongo redis
 mise run dev            # http://127.0.0.1:8000
 ```
 
-For local use, register a client through Hydra's private admin API at `http://127.0.0.1:4445`. The [local demo](examples/demo-client/index.html) uses a client ID of `demo-html`, a redirect URI of `http://127.0.0.1:9999/`, the `authorization_code` grant, and `token_endpoint_auth_method: none`. Run the demo from its directory with `python -m http.server 9999 --bind 127.0.0.1`. The production embed uses the fixed 21ID issuer and requires HTTPS.
+For local use, register a client through Hydra's private admin API at `http://127.0.0.1:4445`. The [local demo](examples/demo-client/index.html) uses a client ID of `demo-html`, a redirect URI of `http://127.0.0.1:9999/`, `allowed_cors_origins` of `http://127.0.0.1:9999`, the `authorization_code` grant, and `token_endpoint_auth_method: none`. Run the demo from its directory with `python -m http.server 9999 --bind 127.0.0.1`. The production embed uses the fixed 21ID issuer and requires HTTPS.
 
 ## Endpoints
 
@@ -59,6 +59,11 @@ For local use, register a client through Hydra's private admin API at `http://12
 
 See [`.env.example`](.env.example) for environment variables. Set `HYDRA_PUBLIC_URL` to Hydra's public issuer and `PORTAL_ORIGIN` to the student portal origin. `AUTH_CHANNEL_SECRET` and `SESSION_SECRET` must each be at least 32 bytes in staging and production. Rotating `SESSION_SECRET` changes sandbox subjects.
 
+- `TRUSTED_PROXIES`: CIDRs of the reverse proxies in front of the service. `X-Forwarded-For` is read only from them, and every limit and audit entry uses the resulting client IP. Required in staging and production: without it, everyone behind a proxy shares one address.
+- `GEOIP_DATABASE_PATH`: optional local city database (`.mmdb`) for the place shown with a sign-in request. No external lookups; without it the place is "location unknown".
+- `FACE_SIGNIN_ENABLED`, `DOCS_CLIENT_ID`: offer Face ID on the sign-in page; the only client that may ask for `apps:manage`.
+- Access tokens of the `DOCS_CLIENT_ID` client carry `auth_time` in the introspection `ext`: epoch seconds of the student's actual sign-in, not of the consent. A remembered or QR sign-in has none, so the console treats it as not recent; `prompt=login` produces a new value.
+
 See the [hardware authentication contract](docs/contracts/hardware-auth.md) for optional passkey and card settings, private routes, storage access, and reader integration.
 
 ## Production routing
@@ -74,7 +79,7 @@ URLS_LOGOUT=https://app.21id.uz/auth/logout
 URLS_DEVICE_VERIFICATION=https://app.21id.uz/auth/device
 URLS_DEVICE_SUCCESS=https://app.21id.uz/auth/device/success
 SERVE_PUBLIC_CORS_ENABLED=true
-SERVE_PUBLIC_CORS_ALLOWED_ORIGINS=https://app.21id.uz
+SERVE_PUBLIC_CORS_ALLOWED_ORIGINS=https://docs.21id.uz
 SERVE_PUBLIC_CORS_ALLOWED_METHODS=GET,POST
 SERVE_PUBLIC_CORS_ALLOWED_HEADERS=Authorization,Content-Type
 SERVE_PUBLIC_CORS_ALLOW_CREDENTIALS=false

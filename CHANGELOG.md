@@ -5,6 +5,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Sign-in requests show the device, IP and place; `TRUSTED_PROXIES` and an optional local GeoIP database (`GEOIP_DATABASE_PATH`).
+- Bot channel v2: permissions can be approved in Telegram after the number match; sensitive ones stay on the consent page.
+- Limits and "Not me" apply to the source that asked, so a stranger cannot lock a student out. Unknown and unverified nicknames get the same waiting page, with nothing sent. "Don't allow" in Telegram ends the login.
+- QR codes renew themselves; Face ID sessions can approve QR and terminal sign-ins. Refreshed sign-in page, now also in uz_new and tg.
 - Device passkeys with user verification, registration, history, revocation, and browser-bound OAuth and QR sign-in.
 - Vault-backed key provisioning for 21ID Original cards and challenge-response sign-in through an authorized MIFARE Ultralight C reader.
 - Browser-bound student portal sign-in with school email or Face ID, including students without linked Telegram.

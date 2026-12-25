@@ -10,7 +10,7 @@ Design rationale: [`oauth-server-plan.md`](./oauth-server-plan.md). This file is
 | D1 | **Ory Hydra** is the authorization server | Protocol endpoints, tokens and keys live in Hydra (+ Postgres). We build the login/consent app, bot integration and resource APIs. |
 | D2 | **Face ID deferred** | Not built now. Attaches later as an `AuthMethod` plugin (§6). |
 | D3 | **Face ID and ID cards/NFC not built now**; build an extensible auth-method framework | New methods are plugins, not forks (§6). |
-| D4 | No School 21 actions/Lavka | Scopes are read-only student info. No write scopes, no DPoP-required scopes in v1. |
+| D4 | No School 21 actions/Lavka | No School 21 or Lavka write scopes, no DPoP. Current scopes: `GET /auth/scopes` (includes `messages:send` and cross-app actions). |
 | D5 | **Onboarding via the 21ID bot**; 21ID Mongo is the user DB | No web sign-up. A user must be verified in the bot before any OAuth login. |
 | D6 | **Public `sub`** = bot `User._id` (Mongo ObjectId hex) | Same `sub` for every client; apps can correlate users. 21ID acts as broker (§8). |
 | — | One student = one account | No account switcher. "Not you?" just logs out. |
@@ -165,11 +165,11 @@ Hydra Postgres: clients, sessions, codes, tokens, consents, device codes, JWKs.
 |---|---|---|
 | **P0 Contracts** | Bot channel contract exists: [`contracts/bot-auth-channel.md`](./contracts/bot-auth-channel.md). Remaining: OpenAPI for login-consent web/JSON endpoints, resource API; claim schema; threat model update | Contracts reviewed; Hydra version + device-grant + PAR support confirmed in a spike |
 | **P1 Foundation** | docker-compose: Hydra + Postgres + login-consent + Mongo + Redis; delete `/v1/verification/*` and old token auth from `auth-api`; client admin via bot (owner = verified user, invite-only creation, admin approval for `trusted`) | `docker compose up` gives working discovery + JWKS |
-| **P2 Core login** | Auth-method framework; tg_push+number match; OTP tg/email fallback; consent UI; scopes §2; `/userinfo`; revoke; "Connected apps" in bot | E2E: auth code + PKCE + PAR login with a sample client; fallback path tested; cancel → `access_denied` |
+| **P2 Core login** | Auth-method framework; tg_push+number match; OTP tg/email fallback; consent UI; scopes §2; `/userinfo`; revoke; "Connected apps" in bot | E2E: auth code + PKCE login with a sample client; fallback path tested; cancel → `access_denied` |
 | **P3 Device flow** | RFC 8628 client tier, device verification page, QR demo client | Room-booking demo device signs a student in within TTL; expired/used codes rejected |
 | **P4 Hardening** | Passkeys; refresh rotation + reuse detection; rate limits; audit; abuse/complaint flow; OpenID conformance suite run | Conformance pass for Basic OP + config OP |
 | **P5 Broker** | App-to-app data access (§8) | Separate design review |
-| Later | Face ID and ID card `AuthMethod` plugins (§6) | Prerequisites in §6.1/§6.2 met |
+| Done differently | Face ID and ID cards sign in through the student portal handoff; Face ID is behind `FACE_SIGNIN_ENABLED` | - |
 
 Owners (per AGENTS.md): P0 contract owner = main; P1–P3 backend (login-consent + bot RPC), frontend (consent UI from components library); P4 qa + security-reviewer; P5 backend.
 

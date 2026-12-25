@@ -52,5 +52,7 @@ The device shows a QR code to Hydra's verification URL (`/device`). The student 
 ## Data
 
 - `user` (bot-owned, read-only): `_id` = public `sub`, `nickname`, `name`, `surname`, `campus`, `wave_name`, `parallel`, `personal_email`, `phone_number`, `telegram_id`, `is_verified`, `language`.
-- `auth_attempt`, `audit` (this service), TTL-indexed.
-- Consent claims are put into the ID token by scope; unknown scopes are never granted.
+- `auth_attempt` (TTL-indexed) and `audit` (this service).
+- Consent claims are put into the ID token by scope. Only known scopes that are registered for the client are granted; Hydra stores the grant, so introspection returns exactly it.
+- Cross-app scopes (`app_actions`, owned by web-app) are read-only here; unapproved ones work for sandbox clients only.
+- `security_events` (shared with web and bot, 365 days) records sign-in, consent, QR, passkey and factor revocation.
