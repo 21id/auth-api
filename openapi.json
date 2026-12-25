@@ -195,7 +195,6 @@
                 "type": "string",
                 "enum": [
                   "wrong_number",
-                  "delivery_failed",
                   "not_me",
                   "timeout",
                   "too_many_tries",

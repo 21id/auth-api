@@ -62,7 +62,7 @@ Producer: bot `XADD 21id:auth:results MAXLEN ~ 10000 * data <json>`. Consumer: a
 | `at` | int | unix seconds |
 | `sig` | string | |
 
-auth-api decides: `chosen == correct` → approved; wrong number → attempt failed, fallback offered; `not_me` → attempt **locked**, no fallback, audited, and that source IP is blocked for this student (not the whole account); timeout or `delivery_failed` → fallback offered.
+auth-api decides: `chosen == correct` → approved; wrong number → attempt failed, fallback offered; `not_me` → attempt **locked**, no fallback, audited, and that source IP is blocked for this student (not the whole account); timeout → fallback offered. `delivery_failed` is only audited: the attempt stays pending until it times out, so the browser cannot tell it from a request for an unknown nickname.
 
 ## Chat consent
 

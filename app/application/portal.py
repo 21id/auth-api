@@ -1,14 +1,15 @@
 """Bind student portal verification to the browser that started OAuth sign-in."""
 
 import secrets
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 from app.application.hardware import Factor
 from app.application.login import hash_binding
+from app.domain.attempt import accepting
 from app.domain.errors import (
-    AttemptLockedError,
     BindingError,
     MethodUnavailableError,
     NotFoundError,
@@ -86,8 +87,6 @@ class PortalLogin:
         if handoff.method == "face" and not self.face_enabled:
             await self._face_denied(handoff.subject)
             raise MethodUnavailableError(handoff.method)
-        if self.attempts and await self.attempts.has_locked(handoff.challenge):
-            raise AttemptLockedError
         user = await self.users.get_by_id(handoff.subject)
         if (
             not user
@@ -102,15 +101,17 @@ class PortalLogin:
         ):
             await self._face_denied(handoff.subject)
             raise BindingError
-        url = await self.hydra.accept_login(
-            handoff.challenge,
-            subject=user.id,
-            amr=[handoff.method],
-            acr="",
-            remember=self.remember,
-            remember_for=self.remember_for,
-            auth_time=handoff.auth_time,
-        )
+        guard = accepting(self.attempts, handoff.challenge) if self.attempts else nullcontext()
+        async with guard:
+            url = await self.hydra.accept_login(
+                handoff.challenge,
+                subject=user.id,
+                amr=[handoff.method],
+                acr="",
+                remember=self.remember,
+                remember_for=self.remember_for,
+                auth_time=handoff.auth_time,
+            )
         await self.audit.record("login.portal", user_id=user.id, method=handoff.method)
         return url
 

@@ -1,5 +1,6 @@
 """Sources behind proxies, per-source limits, and consent answered in Telegram."""
 
+import asyncio
 import json
 import re
 from dataclasses import replace
@@ -19,7 +20,7 @@ from app.application.login import StartedFlow
 from app.application.results import handle_result
 from app.config import Settings
 from app.domain import signing
-from app.domain.attempt import AttemptStatus, RequestContext
+from app.domain.attempt import Attempt, AttemptStatus, RequestContext
 from app.domain.errors import AttemptLockedError, AttemptStateError, RateLimitedError
 from app.domain.policy import RateLimits
 from app.infrastructure.security_events import security_event
@@ -347,6 +348,88 @@ async def test_unknown_and_unverified_get_the_same_page(client: AsyncClient, wor
         pages.append(re.sub(r'class="number">\d+|[0-9a-f]{32}', "", attempt_page.text))
     assert pages[0] == pages[1]
     assert world.publisher.sent == []
+
+
+async def test_parallel_starts_open_one_attempt_per_challenge(world: World) -> None:
+    results = await asyncio.gather(
+        *(
+            world.login.submit_login("lc", name, context=RequestContext(), locale="")
+            for name in ("alice", "ghost1", "ghost2")
+        ),
+        return_exceptions=True,
+    )
+    assert sum(isinstance(r, StartedFlow) for r in results) == 1
+    assert sum(isinstance(r, AttemptStateError) for r in results) == 2
+    assert len(world.attempts.items) == 1
+
+
+async def test_approved_attempt_leaves_no_room_for_a_sibling(world: World) -> None:
+    flow = await start(world)
+    await answer(world, flow)
+    with pytest.raises(AttemptStateError):
+        await world.login.submit_login("lc", "ghost", context=STRANGER, locale="")
+    await signed_in(world, flow)
+
+
+async def test_denial_locks_the_challenge_before_anything_else_can_complete(
+    world: World,
+) -> None:
+    world.hydra.skip = True
+    flow = await start(world)
+    stored = world.attempts.transition
+
+    async def completion_while_denial_is_in_flight(attempt: Attempt) -> bool:
+        with pytest.raises(AttemptLockedError):
+            await world.login.continue_remembered("lc")
+        return await stored(attempt)
+
+    world.attempts.transition = completion_while_denial_is_in_flight
+    await answer(world, flow, consent="denied")
+    with pytest.raises(AttemptLockedError):
+        await world.login.begin("lc")
+    assert [name for name, _ in world.hydra.calls] == ["reject_login"]
+
+
+async def test_a_challenge_is_accepted_once(world: World) -> None:
+    world.hydra.skip = True
+    await world.login.continue_remembered("lc")
+    with pytest.raises(AttemptStateError):
+        await world.login.continue_remembered("lc")
+    assert [name for name, _ in world.hydra.calls] == ["accept_login"]
+
+
+@pytest.mark.parametrize("failure", ["no_telegram", "queue", "bot"])
+async def test_undeliverable_account_looks_like_an_unknown_one(
+    client: AsyncClient, world: World, failure: str
+) -> None:
+    if failure == "no_telegram":
+        world.users.users[STUDENT.id] = replace(STUDENT, telegram_id=None)
+    world.publisher.fail = failure == "queue"
+
+    async def submit(name: str) -> str:
+        page = await client.get("/auth/login", params={"login_challenge": name})
+        token = page.text.split('name="csrf_token" value="')[1].split('"')[0]
+        sent = await client.post(
+            "/auth/login", data={"login_challenge": name, "login": name, "csrf_token": token}
+        )
+        assert sent.status_code == 303
+        return sent.headers["location"]
+
+    async def seen(url: str) -> str:
+        page = await client.get(url)
+        assert page.status_code == 200
+        return re.sub(r'class="number">\d+|[0-9a-f]{32,}', "", page.text)
+
+    pages = []
+    for name in ("ghost", "alice"):
+        url = await submit(name)
+        if failure == "bot" and name == "alice":
+            flow = StartedFlow(list(world.attempts.items.values())[-1], "")
+            await answer(world, flow, outcome="delivery_failed", chosen=None)
+        waiting = await seen(url)
+        world.clock.advance(121)
+        pages.append((waiting, await seen(url)))
+    assert pages[0] == pages[1]
 
 
 def test_every_language_has_every_text() -> None:

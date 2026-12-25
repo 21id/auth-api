@@ -29,7 +29,6 @@ Binding = Annotated[str | None, Cookie(alias=BINDING_COOKIE)]
 _FAIL_KEYS = {
     FailReason.WRONG_NUMBER: "failed_wrong_number",
     FailReason.TIMEOUT: "failed_timeout",
-    FailReason.DELIVERY_FAILED: "failed_delivery",
     FailReason.TOO_MANY_TRIES: "failed_too_many",
     FailReason.NOT_ME: "failed_locked",
     FailReason.DENIED: "failed_denied",

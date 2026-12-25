@@ -30,7 +30,6 @@ UZ_NEW: dict[str, str] = {
     "approved_text": "Kirilmoqda…",
     "failed_wrong_number": "Notöğri raqam tanlandi.",
     "failed_timeout": "Sörov muddati tugadi.",
-    "failed_delivery": "Siz bilan bu usulda boğlana olmadik.",
     "failed_too_many": "Juda köp notöğri kod.",
     "failed_locked": "Siz bu kirişni özingizniki emas deb belgiladingiz, u bloklandi. Agar kirmoqçi bölmagan bölsangiz, boşqa heç narsa kerak emas.",
     "try_another": "Boşqa usul",

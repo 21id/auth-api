@@ -23,6 +23,7 @@ from app.domain.attempt import (
     AuditLog,
     FailReason,
     RequestContext,
+    accepting,
 )
 from app.domain.errors import (
     AttemptLockedError,
@@ -171,14 +172,15 @@ class LoginService:
     ) -> LoginPrompt | SkipRedirect:
         login = await self._hydra.get_login(challenge)
         if login.skip and not show_account:
-            url = await self._hydra.accept_login(
-                challenge,
-                subject=login.subject,
-                amr=[],
-                acr="",
-                remember=self._remember,
-                remember_for=self._remember_for,
-            )
+            async with accepting(self._attempts, challenge):
+                url = await self._hydra.accept_login(
+                    challenge,
+                    subject=login.subject,
+                    amr=[],
+                    acr="",
+                    remember=self._remember,
+                    remember_for=self._remember_for,
+                )
             return SkipRedirect(url)
         user = await self._users.get_by_id(login.subject) if login.skip else None
         return LoginPrompt(login, client_domain(login.request_url, login.client), user)
@@ -190,14 +192,15 @@ class LoginService:
         user = await self._require_user(login.subject)
         if not user.is_verified:
             raise UserNotVerifiedError
-        return await self._hydra.accept_login(
-            challenge,
-            subject=user.id,
-            amr=[],
-            acr="",
-            remember=self._remember,
-            remember_for=self._remember_for,
-        )
+        async with accepting(self._attempts, challenge):
+            return await self._hydra.accept_login(
+                challenge,
+                subject=user.id,
+                amr=[],
+                acr="",
+                remember=self._remember,
+                remember_for=self._remember_for,
+            )
 
     async def request_url(self, challenge: str) -> str:
         return (await self._hydra.get_login(challenge)).request_url
@@ -242,7 +245,7 @@ class LoginService:
         if not self._policy.allows_fallback(previous.fail_reason):
             raise FallbackNotAllowedError
         user = await self._user_of(previous)
-        allowed = self._registry.fallbacks(user, self._policy, exclude=previous.method)
+        allowed = self._registry.fallbacks(self._policy, exclude=previous.method)
         method = next((m for m in allowed if m.id == method_id), None)
         if method is None:
             raise MethodUnavailableError(method_id)
@@ -261,13 +264,12 @@ class LoginService:
         attempt = await self._owned(attempt_id, binding_token)
         fallbacks: tuple[str, ...] = ()
         if self._policy.allows_fallback(attempt.fail_reason):
-            user = await self._user_of(attempt)
             existing = await self._attempts.by_challenge(attempt.login_challenge)
             used = {a.method for a in existing}
             if len(existing) < self._policy.max_attempts_per_challenge:
                 fallbacks = tuple(
                     m.id
-                    for m in self._registry.fallbacks(user, self._policy, exclude=attempt.method)
+                    for m in self._registry.fallbacks(self._policy, exclude=attempt.method)
                     if m.id not in used
                 )
         return AttemptView(attempt, fallbacks)
@@ -302,7 +304,12 @@ class LoginService:
             consent=result.consent,
             granted_scopes=result.granted_scopes,
         )
+        if result.outcome == "delivery_failed":
+            await self._audit_delivery_failure(attempt)
         updated = self._registry.get(attempt.method).finish(attempt, response, self._clock())
+        if updated.status is AttemptStatus.LOCKED:
+            # Before the attempt: from here on no sibling can complete the challenge.
+            await self._attempts.lock(attempt.login_challenge)
         if updated != attempt:
             attempt = await self._transition(updated)
         # Also on redelivery, in case Hydra was unreachable the first time.
@@ -324,22 +331,23 @@ class LoginService:
         attempt = await self._owned(attempt_id, binding_token)
         if attempt.status is not AttemptStatus.APPROVED:
             raise AttemptStateError
-        if not await self._attempts.mark_completed(attempt.id):
-            raise AttemptStateError
-        try:
-            url = await self._hydra.accept_login(
-                attempt.login_challenge,
-                subject=attempt.user_id,
-                amr=[attempt.amr],
-                acr=attempt.acr,
-                remember=self._remember,
-                remember_for=self._remember_for,
-                context={"attempt_id": attempt.id},
-            )
-        except BaseException:
-            # Hydra failed: let the user retry instead of burning the approved attempt.
-            await self._attempts.reopen_completion(attempt.id)
-            raise
+        async with accepting(self._attempts, attempt.login_challenge, attempt.id):
+            if not await self._attempts.mark_completed(attempt.id):
+                raise AttemptStateError
+            try:
+                url = await self._hydra.accept_login(
+                    attempt.login_challenge,
+                    subject=attempt.user_id,
+                    amr=[attempt.amr],
+                    acr=attempt.acr,
+                    remember=self._remember,
+                    remember_for=self._remember_for,
+                    context={"attempt_id": attempt.id},
+                )
+            except BaseException:
+                # Hydra failed: let the user retry instead of burning the approved attempt.
+                await self._attempts.reopen_completion(attempt.id)
+                raise
         await self._audit.record(
             "login.completed",
             attempt_id=attempt.id,
@@ -400,11 +408,8 @@ class LoginService:
         locale: str,
         previous_id: str | None = None,
     ) -> Attempt:
-        if await self._attempts.has_locked(challenge):
+        if await self._attempts.is_locked(challenge):
             raise AttemptLockedError
-        if not method.available(user):
-            raise MethodUnavailableError(method.id)
-        await self._check_challenge_budget(challenge, method)
         login = await self._hydra.get_login(challenge)
         lang = locale or user.language or ""
         details: list[dict[str, Any]] = []
@@ -436,15 +441,7 @@ class LoginService:
             attempt = replace(
                 attempt, decoy=user.login, code_hash="" if attempt.code_hash else None
             )
-        source = source_of(context.ip)
-        ttl = int((attempt.expires_at - self._clock()).total_seconds()) + 1
-        await self._limiter.begin(user.id, attempt.id, ttl=ttl, source=source)
-        # Persist first: the bot's answer may arrive before publish() returns.
-        try:
-            await self._attempts.add(attempt)
-        except BaseException:
-            await self._limiter.release(user.id, attempt.id, source=source)
-            raise
+        await self._reserve(attempt, method, source_of(context.ip))
         if decoy:
             return attempt
         await self._audit.record(
@@ -455,19 +452,41 @@ class LoginService:
             client_id=login.client.id,
             **_origin(context),
         )
-        try:
-            await self._publisher.publish(started.request)
-        except UpstreamError:
-            logger.exception("could not queue auth request", extra={"attempt_id": attempt.id})
-            attempt = await self._transition(attempt.fail(FailReason.DELIVERY_FAILED))
+        # An undeliverable request stays pending and times out, exactly like a decoy.
+        if method.available(user):
+            try:
+                await self._publisher.publish(started.request)
+            except UpstreamError:
+                logger.exception("could not queue auth request", extra={"attempt_id": attempt.id})
+                await self._audit_delivery_failure(attempt)
         return attempt
 
-    async def _check_challenge_budget(self, challenge: str, method: AuthMethod) -> None:
-        """One open attempt, at most one per method and a small total per login challenge."""
-        existing = await self._attempts.by_challenge(challenge)
+    async def _reserve(self, attempt: Attempt, method: AuthMethod, source: str) -> None:
+        """Take the challenge slot and the limiter budget, then store the attempt."""
+        challenge = attempt.login_challenge
         now = self._clock()
-        if any(a.is_open and now < a.expires_at for a in existing):
+        if not await self._attempts.claim(challenge, attempt.id, now=now, until=attempt.expires_at):
+            if await self._attempts.is_locked(challenge):
+                raise AttemptLockedError
             raise AttemptStateError
+        try:
+            # Holding the slot, so no parallel start can change what is counted here.
+            await self._check_challenge_budget(challenge, method)
+            ttl = int((attempt.expires_at - now).total_seconds()) + 1
+            await self._limiter.begin(attempt.user_id, attempt.id, ttl=ttl, source=source)
+            # Persist first: the bot's answer may arrive before publish() returns.
+            try:
+                await self._attempts.add(attempt)
+            except BaseException:
+                await self._limiter.release(attempt.user_id, attempt.id, source=source)
+                raise
+        except BaseException:
+            await self._attempts.release(challenge, attempt.id)
+            raise
+
+    async def _check_challenge_budget(self, challenge: str, method: AuthMethod) -> None:
+        """At most one attempt per method and a small total per login challenge."""
+        existing = await self._attempts.by_challenge(challenge)
         if any(a.method == method.id for a in existing):
             raise MethodUnavailableError(method.id)
         if len(existing) >= self._policy.max_attempts_per_challenge:
@@ -496,6 +515,8 @@ class LoginService:
         source = source_of(updated.context.ip)
         if not updated.is_open:
             await self._limiter.release(updated.user_id, updated.id, source=source)
+        if updated.status in {AttemptStatus.FAILED, AttemptStatus.EXPIRED}:
+            await self._attempts.release(updated.login_challenge, updated.id)
         if updated.fail_reason is FailReason.NOT_ME:
             await self._limiter.not_me(updated.user_id, source)
         return updated
@@ -511,6 +532,16 @@ class LoginService:
             kind = "user"
             raise NotFoundError(kind, user_id)
         return user
+
+    async def _audit_delivery_failure(self, attempt: Attempt) -> None:
+        await self._audit.record(
+            "attempt.delivery_failed",
+            attempt_id=attempt.id,
+            user_id=attempt.user_id,
+            method=attempt.method,
+            client_id=attempt.client_id,
+            **_origin(attempt.context),
+        )
 
     async def _audit_change(self, attempt: Attempt) -> None:
         await self._audit.record(

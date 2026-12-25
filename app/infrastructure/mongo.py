@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from bson import ObjectId
 from bson.errors import InvalidId
 from pymongo import AsyncMongoClient, ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from app.domain.attempt import Attempt, AttemptStatus, FailReason, RequestContext
 from app.domain.user import UserView
@@ -126,6 +127,7 @@ def attempt_from_document(doc: dict[str, Any]) -> Attempt:
 class MongoAttemptRepository:
     def __init__(self, db: AsyncDatabase[dict[str, Any]]) -> None:
         self._attempts = db["auth_attempt"]
+        self._challenges = db["auth_challenge"]
 
     async def add(self, attempt: Attempt) -> None:
         await self._attempts.insert_one(attempt_to_document(attempt))
@@ -172,11 +174,61 @@ class MongoAttemptRepository:
     async def set_redirect(self, attempt_id: str, url: str) -> None:
         await self._attempts.update_one({"_id": attempt_id}, {"$set": {"redirect_url": url}})
 
-    async def has_locked(self, login_challenge: str) -> bool:
-        found = await self._attempts.find_one(
-            {"login_challenge": login_challenge, "status": AttemptStatus.LOCKED.value}, {"_id": 1}
+    async def claim(
+        self, login_challenge: str, attempt_id: str, *, now: datetime, until: datetime
+    ) -> bool:
+        return await self._upsert_challenge(
+            login_challenge,
+            {"$or": [{"attempt_id": None}, {"until": {"$lte": now}}]},
+            {"attempt_id": attempt_id, "until": until},
+        )
+
+    async def _upsert_challenge(
+        self, login_challenge: str, condition: dict[str, Any], values: dict[str, Any]
+    ) -> bool:
+        """Update an open challenge matching `condition`, creating it if it does not exist."""
+        try:
+            await self._challenges.update_one(
+                {"_id": login_challenge, "locked": False, "sealed": False, **condition},
+                {"$set": values, "$setOnInsert": {"created_at": datetime.now(UTC)}},
+                upsert=True,
+            )
+        except DuplicateKeyError:  # It exists and does not match.
+            return False
+        return True
+
+    async def release(self, login_challenge: str, attempt_id: str) -> None:
+        await self._challenges.update_one(
+            {"_id": login_challenge, "attempt_id": attempt_id}, {"$set": {"attempt_id": None}}
+        )
+
+    async def lock(self, login_challenge: str) -> None:
+        await self._challenges.update_one(
+            {"_id": login_challenge},
+            {
+                "$set": {"locked": True},
+                "$setOnInsert": {"sealed": False, "created_at": datetime.now(UTC)},
+            },
+            upsert=True,
+        )
+
+    async def is_locked(self, login_challenge: str) -> bool:
+        found = await self._challenges.find_one(
+            {"_id": login_challenge, "locked": True}, {"_id": 1}
         )
         return found is not None
+
+    async def seal(self, login_challenge: str, attempt_id: str | None) -> bool:
+        if attempt_id is None:
+            return await self._upsert_challenge(login_challenge, {}, {"sealed": True})
+        result = await self._challenges.update_one(
+            {"_id": login_challenge, "attempt_id": attempt_id, "locked": False, "sealed": False},
+            {"$set": {"sealed": True}},
+        )
+        return result.modified_count == 1
+
+    async def unseal(self, login_challenge: str) -> None:
+        await self._challenges.update_one({"_id": login_challenge}, {"$set": {"sealed": False}})
 
     async def mark_completed(self, attempt_id: str) -> bool:
         result = await self._attempts.update_one(
@@ -216,6 +268,7 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, Any]], retention_seconds: i
     attempts = db["auth_attempt"]
     await attempts.create_index("created_at", expireAfterSeconds=retention_seconds)
     await attempts.create_index("login_challenge")
+    await db["auth_challenge"].create_index("created_at", expireAfterSeconds=retention_seconds)
     await db["security_events"].create_index("at", expireAfterSeconds=RETENTION_SECONDS)
     await db["audit"].create_index("at")
     await db["audit"].create_index([("event", 1), ("user_id", 1), ("client_id", 1), ("at", -1)])

@@ -142,7 +142,9 @@ class AuthMethod(Protocol):
     amr: str
     acr: str
 
-    def available(self, user: UserView) -> bool: ...
+    def available(self, user: UserView) -> bool:
+        """Whether the request can reach this student; never visible to the browser."""
+        ...
 
     def start(self, ctx: StartContext) -> Started: ...
 
@@ -224,8 +226,6 @@ class TelegramPushMethod:
                 return self._chosen(attempt, response)
             case "not_me":
                 return attempt.lock()
-            case "delivery_failed":
-                return attempt.fail(FailReason.DELIVERY_FAILED)
             case _:
                 return attempt
 
@@ -290,8 +290,6 @@ class _OtpMethod:
             return attempt
         if response.outcome == "delivered":
             return replace(attempt, delivered=True)
-        if response.outcome == "delivery_failed":
-            return attempt.fail(FailReason.DELIVERY_FAILED)
         if response.code is None or attempt.code_hash is None:
             return attempt
         return self._check_code(attempt, attempt.code_hash, response.code)
@@ -335,11 +333,9 @@ class MethodRegistry:
             msg = f"unknown auth method {method_id}"
             raise MethodUnavailableError(msg) from None
 
-    def fallbacks(self, user: UserView, policy: FlowPolicy, *, exclude: str) -> list[AuthMethod]:
+    def fallbacks(self, policy: FlowPolicy, *, exclude: str) -> list[AuthMethod]:
         return [
             self._methods[method_id]
             for method_id in policy.fallbacks
-            if method_id != exclude
-            and method_id in self._methods
-            and self._methods[method_id].available(user)
+            if method_id != exclude and method_id in self._methods
         ]

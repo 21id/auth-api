@@ -38,7 +38,7 @@ sequenceDiagram
 flowchart TD
     P[push attempt] -->|approved| OK[accept login]
     P -->|not_me| L[lock challenge]
-    P -->|wrong_number, delivery_failed, timeout, too_many_tries| F[offer OTP via Telegram or e-mail]
+    P -->|wrong_number, timeout, too_many_tries| F[offer OTP via Telegram or e-mail]
     F -->|code ok| OK
     F -->|5 wrong tries| X[failed]
 ```

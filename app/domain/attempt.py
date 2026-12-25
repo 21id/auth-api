@@ -1,8 +1,12 @@
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
+from app.domain.errors import AttemptLockedError, AttemptStateError
+
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
     from datetime import datetime
 
 
@@ -16,7 +20,6 @@ class AttemptStatus(StrEnum):
 
 class FailReason(StrEnum):
     WRONG_NUMBER = "wrong_number"
-    DELIVERY_FAILED = "delivery_failed"
     NOT_ME = "not_me"
     TIMEOUT = "timeout"
     TOO_MANY_TRIES = "too_many_tries"
@@ -119,8 +122,35 @@ class AttemptRepository(Protocol):
 
     async def set_redirect(self, attempt_id: str, url: str) -> None: ...
 
-    async def has_locked(self, login_challenge: str) -> bool:
-        """Report whether any attempt for the challenge ended with "not me" or "Don't allow"."""
+    async def claim(
+        self, login_challenge: str, attempt_id: str, *, now: datetime, until: datetime
+    ) -> bool:
+        """Atomically take the challenge's only attempt slot.
+
+        False while another attempt holds it (pending or approved and unexpired), and for good
+        once the challenge is locked or sealed.
+        """
+        ...
+
+    async def release(self, login_challenge: str, attempt_id: str) -> None:
+        """Free the slot of a failed or expired attempt."""
+        ...
+
+    async def lock(self, login_challenge: str) -> None:
+        """Record "not me" or "Don't allow": nothing may sign in for this challenge any more."""
+        ...
+
+    async def is_locked(self, login_challenge: str) -> bool: ...
+
+    async def seal(self, login_challenge: str, attempt_id: str | None) -> bool:
+        """Atomically reserve the one Hydra login accept; False if locked or already reserved.
+
+        With an attempt id, that attempt must also still hold the slot.
+        """
+        ...
+
+    async def unseal(self, login_challenge: str) -> None:
+        """Undo seal after Hydra failed to accept the login."""
         ...
 
     async def mark_completed(self, attempt_id: str) -> bool:
@@ -136,3 +166,22 @@ class AuditLog(Protocol):
     async def record(self, event: str, **fields: object) -> None:
         """Append an audit entry; never include secrets or codes."""
         ...
+
+
+@asynccontextmanager
+async def accepting(
+    attempts: AttemptRepository, login_challenge: str, attempt_id: str | None = None
+) -> AsyncGenerator[None]:
+    """Serialize a Hydra login accept against a denial of the same challenge.
+
+    Hydra itself still accepts a login it was told to reject, so this is the only guard.
+    """
+    if not await attempts.seal(login_challenge, attempt_id):
+        if await attempts.is_locked(login_challenge):
+            raise AttemptLockedError
+        raise AttemptStateError
+    try:
+        yield
+    except BaseException:
+        await attempts.unseal(login_challenge)
+        raise

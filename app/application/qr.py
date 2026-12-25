@@ -2,13 +2,15 @@
 
 import hashlib
 import secrets
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from app.application.hardware import Factor
 from app.application.ports import client_domain
-from app.domain.errors import AttemptLockedError, BindingError, UserNotVerifiedError
+from app.domain.attempt import accepting
+from app.domain.errors import BindingError, UserNotVerifiedError
 
 if TYPE_CHECKING:
     from app.application.hardware import FactorMethod, HardwareRecords
@@ -112,16 +114,16 @@ class QRLogin:
         user = await self.users.get_by_id(record["subject"])
         if not user or not user.is_verified:
             raise UserNotVerifiedError
-        if self.attempts and await self.attempts.has_locked(record["challenge"]):
-            raise AttemptLockedError
         method = await verify_approver(record, user, self.hardware, self.faces)
-        url = await self.hydra.accept_login(
-            record["challenge"],
-            subject=user.id,
-            amr=["qr", method] if method else ["qr"],
-            acr="",
-            remember=False,
-            remember_for=0,
-        )
+        guard = accepting(self.attempts, record["challenge"]) if self.attempts else nullcontext()
+        async with guard:
+            url = await self.hydra.accept_login(
+                record["challenge"],
+                subject=user.id,
+                amr=["qr", method] if method else ["qr"],
+                acr="",
+                remember=False,
+                remember_for=0,
+            )
         await self.audit.record("login.qr", user_id=user.id)
         return {"status": "approved", "redirect": url}

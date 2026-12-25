@@ -124,12 +124,13 @@ async def test_other_browser_is_rejected(world: World) -> None:
         await world.login.status(flow.attempt.id, None)
 
 
-async def test_delivery_failure_to_queue_fails_attempt(world: World) -> None:
+async def test_delivery_failure_to_queue_stays_pending_and_is_audited(world: World) -> None:
     world.publisher.fail = True
     flow = await start(world)
-    assert flow.attempt.fail_reason is FailReason.DELIVERY_FAILED
     stored = world.attempts.items[flow.attempt.id]
-    assert stored.status is AttemptStatus.FAILED
+    assert stored.status is AttemptStatus.PENDING
+    assert stored.fail_reason is None
+    assert world.audit.names() == ["attempt.started", "attempt.delivery_failed"]
 
 
 async def _otp(world: World) -> tuple[Attempt, str]:
@@ -181,7 +182,8 @@ async def test_otp_expires(world: World) -> None:
 async def test_bot_delivery_failed_for_otp(world: World) -> None:
     attempt, _ = await _otp(world)
     await world.login.apply_bot_result(BotResult(attempt.id, "delivery_failed", None))
-    assert world.attempts.items[attempt.id].fail_reason is FailReason.DELIVERY_FAILED
+    assert world.attempts.items[attempt.id].status is AttemptStatus.PENDING
+    assert world.audit.names()[-1] == "attempt.delivery_failed"
 
 
 async def test_otp_delivered_marks_flag(world: World) -> None:
@@ -192,7 +194,13 @@ async def test_otp_delivered_marks_flag(world: World) -> None:
 
 async def test_late_result_does_not_resurrect_failed_attempt(world: World) -> None:
     flow = await start(world)
-    await world.login.apply_bot_result(BotResult(flow.attempt.id, "delivery_failed", None))
+    await world.login.apply_bot_result(
+        BotResult(
+            flow.attempt.id,
+            "chosen",
+            next(n for n in flow.attempt.numbers if n != flow.attempt.number),
+        )
+    )
     await world.login.apply_bot_result(BotResult(flow.attempt.id, "chosen", flow.attempt.number))
     assert world.attempts.items[flow.attempt.id].status is AttemptStatus.FAILED
 
@@ -300,7 +308,13 @@ async def test_user_start_limit(world: World) -> None:
         flow = await world.login.submit_login(
             f"lc-{n}", "Alice", context=RequestContext(), locale=""
         )
-        await world.login.apply_bot_result(BotResult(flow.attempt.id, "delivery_failed", None))
+        await world.login.apply_bot_result(
+            BotResult(
+                flow.attempt.id,
+                "chosen",
+                next(n for n in flow.attempt.numbers if n != flow.attempt.number),
+            )
+        )
     with pytest.raises(RateLimitedError):
         await world.login.submit_login("lc-x", "Alice", context=RequestContext(), locale="")
 
@@ -310,7 +324,13 @@ async def test_ip_start_limit(world: World) -> None:
     flow = await world.login.submit_login(
         "lc-a", "Alice", context=RequestContext(ip="1.2.3.4"), locale=""
     )
-    await world.login.apply_bot_result(BotResult(flow.attempt.id, "delivery_failed", None))
+    await world.login.apply_bot_result(
+        BotResult(
+            flow.attempt.id,
+            "chosen",
+            next(n for n in flow.attempt.numbers if n != flow.attempt.number),
+        )
+    )
     with pytest.raises(RateLimitedError):
         await world.login.submit_login(
             "lc-b", "Alice", context=RequestContext(ip="1.2.3.4"), locale=""

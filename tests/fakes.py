@@ -80,6 +80,9 @@ class FakeAttempts:
     def __init__(self) -> None:
         self.items: dict[str, Attempt] = {}
         self.completed: set[str] = set()
+        self.slots: dict[str, tuple[str, datetime]] = {}
+        self.locked: set[str] = set()
+        self.sealed: set[str] = set()
 
     async def add(self, attempt: Attempt) -> None:
         self.items[attempt.id] = attempt
@@ -89,6 +92,7 @@ class FakeAttempts:
         return self.items.get(attempt_id)
 
     async def by_challenge(self, login_challenge: str) -> list[Attempt]:
+        await asyncio.sleep(0)
         return [a for a in self.items.values() if a.login_challenge == login_challenge]
 
     async def transition(self, attempt: Attempt) -> bool:
@@ -121,11 +125,35 @@ class FakeAttempts:
         self.completed.discard(attempt_id)
         self.items[attempt_id] = replace(self.items[attempt_id], completed=False)
 
-    async def has_locked(self, login_challenge: str) -> bool:
-        return any(
-            a.status is AttemptStatus.LOCKED and a.login_challenge == login_challenge
-            for a in self.items.values()
-        )
+    async def claim(
+        self, login_challenge: str, attempt_id: str, *, now: datetime, until: datetime
+    ) -> bool:
+        holder = self.slots.get(login_challenge)
+        if login_challenge in self.locked | self.sealed or (holder and now < holder[1]):
+            return False
+        self.slots[login_challenge] = (attempt_id, until)
+        return True
+
+    async def release(self, login_challenge: str, attempt_id: str) -> None:
+        if self.slots.get(login_challenge, ("",))[0] == attempt_id:
+            del self.slots[login_challenge]
+
+    async def lock(self, login_challenge: str) -> None:
+        self.locked.add(login_challenge)
+
+    async def is_locked(self, login_challenge: str) -> bool:
+        return login_challenge in self.locked
+
+    async def seal(self, login_challenge: str, attempt_id: str | None) -> bool:
+        if login_challenge in self.locked | self.sealed:
+            return False
+        if attempt_id is not None and self.slots.get(login_challenge, ("",))[0] != attempt_id:
+            return False
+        self.sealed.add(login_challenge)
+        return True
+
+    async def unseal(self, login_challenge: str) -> None:
+        self.sealed.discard(login_challenge)
 
     async def set_redirect(self, attempt_id: str, url: str) -> None:
         self.items[attempt_id] = replace(self.items[attempt_id], redirect_url=url)

@@ -18,7 +18,6 @@ class FlowPolicy:
     fallback_reasons: frozenset[FailReason] = frozenset(
         {
             FailReason.WRONG_NUMBER,
-            FailReason.DELIVERY_FAILED,
             FailReason.TIMEOUT,
         }
     )
