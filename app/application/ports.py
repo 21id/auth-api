@@ -17,6 +17,8 @@ class ClientInfo:
     redirect_uris: tuple[str, ...] = ()
     metadata: Mapping[str, Any] = field(default_factory=dict)
     subject_type: str = "public"
+    # Scopes registered for the client in Hydra; nothing else can be granted.
+    scopes: frozenset[str] = frozenset()
 
     @property
     def is_sandbox(self) -> bool:
@@ -64,6 +66,10 @@ class ConsentChallenge:
     request_url: str
     requested_scope: tuple[str, ...]
     skip: bool = False
+    # From the context our own login acceptance passed to Hydra.
+    attempt_id: str = ""
+    # When the student last proved who they are; None for skipped or remembered sign-ins.
+    auth_time: int | None = None
 
 
 def client_domain(request_url: str, client: ClientInfo) -> str:
@@ -86,9 +92,13 @@ class HydraClient(Protocol):
         acr: str,
         remember: bool,
         remember_for: int,
+        context: Mapping[str, str] | None = None,
+        auth_time: int | None = None,
     ) -> str:
-        """Return the URL to redirect the browser to."""
+        """Return the URL to redirect the browser to; `context` reaches the consent request."""
         ...
+
+    async def reject_login(self, challenge: str, *, error: str, description: str) -> str: ...
 
     async def get_consent(self, challenge: str) -> ConsentChallenge: ...
 
@@ -100,6 +110,7 @@ class HydraClient(Protocol):
         id_token_claims: Mapping[str, Any],
         remember: bool,
         remember_for: int,
+        access_token_claims: Mapping[str, Any] | None = None,
     ) -> str: ...
 
     async def reject_consent(self, challenge: str, *, error: str, description: str) -> str: ...
@@ -116,21 +127,32 @@ class RequestPublisher(Protocol):
 
 
 class AttemptLimiter(Protocol):
-    async def begin(self, user_id: str, attempt_id: str, *, ttl: int, client_ip: str) -> None:
+    """Limits keyed by source IP and student, so one source cannot lock out another."""
+
+    async def admit_source(self, source: str) -> None:
+        """Count one start request of the source, known student or not; raise RateLimitedError."""
+        ...
+
+    async def begin(self, user_id: str, attempt_id: str, *, ttl: int, source: str) -> None:
         """Admit one new attempt or raise AttemptLockedError / RateLimitedError.
 
-        Takes the user's single "open attempt" slot, held until `release` or `ttl`.
+        Takes the source's single "open attempt" slot for the student, held until `release`
+        or `ttl`.
         """
         ...
 
-    async def release(self, user_id: str, attempt_id: str) -> None: ...
+    async def release(self, user_id: str, attempt_id: str, *, source: str) -> None: ...
 
-    async def check_open(self, user_id: str) -> None:
-        """Raise if the user is locked (not me) or cooling down (too many wrong codes)."""
+    async def check_open(self, user_id: str, source: str) -> None:
+        """Raise if the source is blocked (not me) or cooling down (wrong codes)."""
         ...
 
-    async def not_me(self, user_id: str) -> None:
-        """Lock the user (all challenges) with an exponentially growing cool-down."""
+    async def not_me(self, user_id: str, source: str) -> None:
+        """Block the source for this student with an exponentially growing cool-down."""
         ...
 
-    async def otp_failed(self, user_id: str) -> None: ...
+    async def otp_failed(self, user_id: str, source: str) -> None: ...
+
+    async def trust(self, user_id: str, source: str) -> None:
+        """Remember a source the student completed a sign-in from."""
+        ...

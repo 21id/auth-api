@@ -43,14 +43,23 @@ class AttemptState(BaseModel):
     status: Literal["pending", "approved", "failed", "locked", "expired"]
     method: str
     fail_reason: (
-        Literal["wrong_number", "delivery_failed", "not_me", "timeout", "too_many_tries"] | None
+        Literal["wrong_number", "delivery_failed", "not_me", "timeout", "too_many_tries", "denied"]
+        | None
     ) = None
     expires_at: datetime
     tries_left: int = Field(ge=0)
     fallbacks: list[str] = Field(description="Method ids the student may switch to now.")
 
 
+class ScopeProvider(BaseModel):
+    app_id: str
+    name: str
+
+
 class ScopeInfo(BaseModel):
     id: str
-    label: str
-    required: bool
+    titles: dict[str, str] = Field(description="Keyed by en, ru, uz, uz_new, tg.")
+    descriptions: dict[str, str]
+    sensitive: bool
+    locked: bool = Field(description="Always granted; the student cannot switch it off.")
+    provider: ScopeProvider | None = Field(description="Set for cross-app actions.")

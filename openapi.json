@@ -198,7 +198,8 @@
                   "delivery_failed",
                   "not_me",
                   "timeout",
-                  "too_many_tries"
+                  "too_many_tries",
+                  "denied"
                 ]
               },
               {
@@ -353,22 +354,70 @@
             "type": "string",
             "title": "Id"
           },
-          "label": {
-            "type": "string",
-            "title": "Label"
+          "titles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Titles",
+            "description": "Keyed by en, ru, uz, uz_new, tg."
           },
-          "required": {
+          "descriptions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Descriptions"
+          },
+          "sensitive": {
             "type": "boolean",
-            "title": "Required"
+            "title": "Sensitive"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "description": "Always granted; the student cannot switch it off."
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScopeProvider"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set for cross-app actions."
           }
         },
         "type": "object",
         "required": [
           "id",
-          "label",
-          "required"
+          "titles",
+          "descriptions",
+          "sensitive",
+          "locked",
+          "provider"
         ],
         "title": "ScopeInfo"
+      },
+      "ScopeProvider": {
+        "properties": {
+          "app_id": {
+            "type": "string",
+            "title": "App Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "app_id",
+          "name"
+        ],
+        "title": "ScopeProvider"
       },
       "ValidationError": {
         "properties": {
