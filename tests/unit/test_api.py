@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from app.domain.attempt import RequestContext
 from app.main import CSP
 
 if TYPE_CHECKING:
@@ -71,20 +72,23 @@ async def test_full_push_login_via_http(client: AsyncClient, world: World) -> No
 
 
 async def test_attempt_api_requires_binding_cookie(client: AsyncClient, world: World) -> None:
-    flow = await world.login.submit_login("lc", "alice", device_hint="", locale="")
+    flow = await world.login.submit_login("lc", "alice", context=RequestContext(), locale="")
     assert (await client.get(f"/auth/v1/attempts/{flow.attempt.id}")).status_code == 403
     missing = await client.get("/auth/v1/attempts/unknown")
     assert missing.status_code in {403, 404}
 
 
-async def test_unknown_user_shows_error_page(client: AsyncClient) -> None:
+async def test_unknown_user_gets_a_waiting_page_and_no_message(
+    client: AsyncClient, world: World
+) -> None:
     page = await client.get("/auth/login", params={"login_challenge": "lc"})
     response = await client.post(
         "/auth/login",
         data={"login_challenge": "lc", "login": "ghost", "csrf_token": csrf_of(page.text)},
     )
-    assert response.status_code == 200
-    assert "21ID bot" in response.text
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/auth/login/attempt/")
+    assert world.publisher.sent == []
 
 
 async def test_consent_cancel_redirects_with_access_denied(
@@ -152,7 +156,7 @@ async def test_consent_badge_requires_explicit_security_review(
 async def test_auth_home_guides_visitors_without_challenge(client: AsyncClient) -> None:
     home = await client.get("/auth")
     assert home.status_code == 200
-    assert "https://21id.github.io/auth-api/" in home.text
+    assert "https://docs.21id.uz/" in home.text
 
 
 async def test_consent_audits_coarse_device(client: AsyncClient, world: World) -> None:
@@ -171,14 +175,6 @@ async def test_consent_audits_coarse_device(client: AsyncClient, world: World) -
     assert event == "consent.granted"
     assert fields["device_hint"] == "Chrome on Android"
     assert fields["client_id"] == world.hydra.client.id
-
-
-async def test_catalog_returns_localized_required_and_optional_scopes(client: AsyncClient) -> None:
-    response = await client.get("/auth/scopes", params={"lang": "ru"})
-    assert response.status_code == 200
-    scopes = {scope["id"]: scope for scope in response.json()}
-    assert scopes["openid"] == {"id": "openid", "label": "Вход через 21ID", "required": True}
-    assert not scopes["email"]["required"]
 
 
 async def test_change_account_restarts_the_hydra_request(client: AsyncClient, world: World) -> None:

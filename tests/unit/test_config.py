@@ -1,3 +1,5 @@
+from typing import Literal
+
 import pytest
 from pydantic import SecretStr, ValidationError
 
@@ -23,6 +25,7 @@ def test_production_accepts_explicit_secrets() -> None:
         environment="production",
         auth_channel_secret=SecretStr("a" * 40),
         session_secret=SecretStr("b" * 40),
+        trusted_proxies="10.0.0.0/8",
     )
     assert settings.cookie_secure
 
@@ -43,4 +46,19 @@ def test_docs_default_only_in_local_and_test() -> None:
         environment="production",
         auth_channel_secret=SecretStr("a" * 40),
         session_secret=SecretStr("b" * 40),
+        trusted_proxies="10.0.0.0/8",
     ).docs_visible
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+@pytest.mark.parametrize("proxies", ["", " , "])
+def test_deployments_require_trusted_proxies(
+    environment: Literal["staging", "production"], proxies: str
+) -> None:
+    with pytest.raises(ValidationError, match="TRUSTED_PROXIES"):
+        Settings(
+            environment=environment,
+            auth_channel_secret=SecretStr("a" * 40),
+            session_secret=SecretStr("b" * 40),
+            trusted_proxies=proxies,
+        )

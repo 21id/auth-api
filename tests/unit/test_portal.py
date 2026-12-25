@@ -23,6 +23,7 @@ async def test_unlinked_email_handoff_is_bound_and_consumed_once(world: World) -
     app = create_app(world.settings)
     app.state.services = world.services
     app.state.portal_login = PortalLogin(records, world.hydra, world.users, world.audit)
+    world.settings.face_signin_enabled = True
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="https://testserver"
     ) as client:
@@ -78,7 +79,7 @@ async def test_face_handoff_rechecks_enrollment_after_consumption(
         return active
 
     records.active_face.side_effect = active_face
-    service = PortalLogin(records, world.hydra, world.users, world.audit)
+    service = PortalLogin(records, world.hydra, world.users, world.audit, face_enabled=True)
     if active:
         await service.complete("token", "browser")
         assert world.hydra.calls[-1][1]["amr"] == ["face"]

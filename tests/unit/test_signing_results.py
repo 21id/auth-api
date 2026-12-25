@@ -6,6 +6,7 @@ import pytest
 
 from app.application.results import MAX_AGE_SECONDS, handle_result, parse_result
 from app.domain import signing
+from app.domain.attempt import RequestContext
 from app.domain.errors import InvalidSignatureError
 
 if TYPE_CHECKING:
@@ -67,7 +68,7 @@ def test_parse_valid() -> None:
         "[]",
         json.dumps({**message(), "sig": "0" * 64}),
         json.dumps(message(outcome="hack")),
-        json.dumps(message(v=2)),
+        json.dumps(message(v=3)),
         json.dumps(message(chosen="42")),
         json.dumps(message(at=int(NOW.timestamp()) - MAX_AGE_SECONDS - 1)),
     ],
@@ -79,7 +80,7 @@ def test_parse_rejects(raw: str) -> None:
 
 async def test_handle_result_drops_bad_and_applies_good(world: World) -> None:
     assert await handle_result(world.login, SECRET, "garbage") is False
-    flow = await world.login.submit_login("c", "alice", device_hint="", locale="")
+    flow = await world.login.submit_login("c", "alice", context=RequestContext(), locale="")
     raw = json.dumps(
         signing.with_signature(
             SECRET,

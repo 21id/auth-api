@@ -4,17 +4,15 @@ from dataclasses import replace
 import pytest
 
 from app.application.login import BotResult, StartedFlow
-from app.domain.attempt import Attempt, AttemptStatus, FailReason
+from app.domain.attempt import Attempt, AttemptStatus, FailReason, RequestContext
 from app.domain.errors import (
     AttemptLockedError,
     AttemptStateError,
     BindingError,
     FallbackNotAllowedError,
     MethodUnavailableError,
-    NotFoundError,
     RateLimitedError,
     UpstreamError,
-    UserNotVerifiedError,
 )
 from app.domain.policy import RateLimits
 from tests.conftest import KEY, World
@@ -24,7 +22,9 @@ CHALLENGE = "lc-1"
 
 
 async def start(world: World) -> StartedFlow:
-    return await world.login.submit_login(CHALLENGE, "Alice", device_hint="Chrome", locale="")
+    return await world.login.submit_login(
+        CHALLENGE, "Alice", context=RequestContext(device="Chrome"), locale=""
+    )
 
 
 async def test_start_publishes_push_with_three_numbers(world: World) -> None:
@@ -38,11 +38,14 @@ async def test_start_publishes_push_with_three_numbers(world: World) -> None:
 
 
 async def test_unknown_and_unverified_users(world: World) -> None:
-    with pytest.raises(NotFoundError):
-        await world.login.submit_login(CHALLENGE, "nobody", device_hint="", locale="")
+    ghost = await world.login.submit_login(CHALLENGE, "nobody", context=RequestContext(), locale="")
     world.users.users[STUDENT.id] = replace(STUDENT, is_verified=False)
-    with pytest.raises(UserNotVerifiedError):
-        await start(world)
+    unverified = await world.login.submit_login(
+        "lc-2", "alice", context=RequestContext(), locale=""
+    )
+    assert ghost.attempt.is_open
+    assert unverified.attempt.is_open
+    assert world.publisher.sent == []
 
 
 async def test_right_number_approves_and_completes_once(world: World) -> None:
@@ -77,7 +80,9 @@ async def test_not_me_locks_the_challenge_and_forbids_fallback(world: World) -> 
     assert view.attempt.status is AttemptStatus.LOCKED
     assert view.fallbacks == ()
     with pytest.raises(AttemptLockedError):
-        await world.login.fallback(flow.attempt.id, "otp_email", flow.binding_token, device_hint="")
+        await world.login.fallback(
+            flow.attempt.id, "otp_email", flow.binding_token, context=RequestContext()
+        )
     with pytest.raises(AttemptLockedError):
         await start(world)
 
@@ -88,7 +93,7 @@ async def test_timeout_allows_fallback_and_excludes_previous_method(world: World
     view = await world.login.status(flow.attempt.id, flow.binding_token)
     assert view.attempt.fail_reason is FailReason.TIMEOUT
     second = await world.login.fallback(
-        flow.attempt.id, "otp_telegram", flow.binding_token, device_hint="x"
+        flow.attempt.id, "otp_telegram", flow.binding_token, context=RequestContext()
     )
     assert second.previous_id == flow.attempt.id
     assert second.method == "otp_telegram"
@@ -101,10 +106,14 @@ async def test_timeout_allows_fallback_and_excludes_previous_method(world: World
 async def test_fallback_not_allowed_while_pending_or_unknown_method(world: World) -> None:
     flow = await start(world)
     with pytest.raises(FallbackNotAllowedError):
-        await world.login.fallback(flow.attempt.id, "otp_email", flow.binding_token, device_hint="")
+        await world.login.fallback(
+            flow.attempt.id, "otp_email", flow.binding_token, context=RequestContext()
+        )
     world.clock.advance(121)
     with pytest.raises(MethodUnavailableError):
-        await world.login.fallback(flow.attempt.id, "face", flow.binding_token, device_hint="")
+        await world.login.fallback(
+            flow.attempt.id, "face", flow.binding_token, context=RequestContext()
+        )
 
 
 async def test_other_browser_is_rejected(world: World) -> None:
@@ -128,7 +137,7 @@ async def _otp(world: World) -> tuple[Attempt, str]:
     world.clock.advance(121)
     await world.login.status(flow.attempt.id, flow.binding_token)
     attempt = await world.login.fallback(
-        flow.attempt.id, "otp_telegram", flow.binding_token, device_hint=""
+        flow.attempt.id, "otp_telegram", flow.binding_token, context=RequestContext()
     )
     return attempt, flow.binding_token
 
@@ -228,16 +237,18 @@ async def test_fallback_after_too_many_tries_is_refused(world: World) -> None:
     view = await world.login.status(attempt.id, token)
     assert view.fallbacks == ()
     with pytest.raises(FallbackNotAllowedError):
-        await world.login.fallback(attempt.id, "otp_email", token, device_hint="")
+        await world.login.fallback(attempt.id, "otp_email", token, context=RequestContext())
 
 
 async def test_repeated_fallback_from_same_attempt_is_refused(world: World) -> None:
     flow = await start(world)
     await _fail_primary(world, flow)
-    await world.login.fallback(flow.attempt.id, "otp_telegram", flow.binding_token, device_hint="")
+    await world.login.fallback(
+        flow.attempt.id, "otp_telegram", flow.binding_token, context=RequestContext()
+    )
     with pytest.raises((AttemptStateError, MethodUnavailableError)):
         await world.login.fallback(
-            flow.attempt.id, "otp_telegram", flow.binding_token, device_hint=""
+            flow.attempt.id, "otp_telegram", flow.binding_token, context=RequestContext()
         )
     assert len(await world.attempts.by_challenge(CHALLENGE)) == 2
 
@@ -246,17 +257,21 @@ async def test_fallback_cap_per_challenge(world: World) -> None:
     flow = await start(world)
     await _fail_primary(world, flow)
     tg = await world.login.fallback(
-        flow.attempt.id, "otp_telegram", flow.binding_token, device_hint=""
+        flow.attempt.id, "otp_telegram", flow.binding_token, context=RequestContext()
     )
     world.clock.advance(301)
     await world.login.status(tg.id, flow.binding_token)
-    mail = await world.login.fallback(tg.id, "otp_email", flow.binding_token, device_hint="")
+    mail = await world.login.fallback(
+        tg.id, "otp_email", flow.binding_token, context=RequestContext()
+    )
     world.clock.advance(301)
     await world.login.status(mail.id, flow.binding_token)
     assert len(await world.attempts.by_challenge(CHALLENGE)) == 3
     for method in ("otp_telegram", "otp_email"):
         with pytest.raises((RateLimitedError, MethodUnavailableError)):
-            await world.login.fallback(mail.id, method, flow.binding_token, device_hint="")
+            await world.login.fallback(
+                mail.id, method, flow.binding_token, context=RequestContext()
+            )
     assert len(await world.attempts.by_challenge(CHALLENGE)) == 3
 
 
@@ -266,37 +281,39 @@ async def test_second_primary_while_pending_is_refused(world: World) -> None:
         await start(world)
 
 
-async def test_not_me_lock_spans_challenges(world: World) -> None:
+async def test_not_me_blocks_the_source_on_other_challenges(world: World) -> None:
     flow = await start(world)
     await world.login.apply_bot_result(BotResult(flow.attempt.id, "not_me", None))
     with pytest.raises(AttemptLockedError):
-        await world.login.submit_login("lc-other", "Alice", device_hint="", locale="")
+        await world.login.submit_login("lc-other", "Alice", context=RequestContext(), locale="")
 
 
 async def test_one_open_attempt_per_user_across_challenges(world: World) -> None:
     await start(world)
     with pytest.raises(RateLimitedError):
-        await world.login.submit_login("lc-other", "Alice", device_hint="", locale="")
+        await world.login.submit_login("lc-other", "Alice", context=RequestContext(), locale="")
 
 
 async def test_user_start_limit(world: World) -> None:
     world.limiter.limits = RateLimits(user_starts=2)
     for n in range(2):
-        flow = await world.login.submit_login(f"lc-{n}", "Alice", device_hint="", locale="")
+        flow = await world.login.submit_login(
+            f"lc-{n}", "Alice", context=RequestContext(), locale=""
+        )
         await world.login.apply_bot_result(BotResult(flow.attempt.id, "delivery_failed", None))
     with pytest.raises(RateLimitedError):
-        await world.login.submit_login("lc-x", "Alice", device_hint="", locale="")
+        await world.login.submit_login("lc-x", "Alice", context=RequestContext(), locale="")
 
 
 async def test_ip_start_limit(world: World) -> None:
     world.limiter.limits = RateLimits(ip_starts=1, user_starts=99)
     flow = await world.login.submit_login(
-        "lc-a", "Alice", device_hint="", locale="", client_ip="1.2.3.4"
+        "lc-a", "Alice", context=RequestContext(ip="1.2.3.4"), locale=""
     )
     await world.login.apply_bot_result(BotResult(flow.attempt.id, "delivery_failed", None))
     with pytest.raises(RateLimitedError):
         await world.login.submit_login(
-            "lc-b", "Alice", device_hint="", locale="", client_ip="1.2.3.4"
+            "lc-b", "Alice", context=RequestContext(ip="1.2.3.4"), locale=""
         )
 
 

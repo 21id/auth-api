@@ -65,6 +65,14 @@ def world() -> World:
             EmailOtpMethod(policy, KEY, seeded()),
         ]
     )
+    consent = ConsentService(
+        hydra=hydra,
+        users=users,
+        audit=audit,
+        claims=ClaimsService(),
+        remember=True,
+        remember_for=2_592_000,
+    )
     login = LoginService(
         hydra=hydra,
         users=users,
@@ -74,15 +82,8 @@ def world() -> World:
         policy=policy,
         publisher=publisher,
         limiter=limiter,
+        consent=consent,
         clock=clock,
-    )
-    consent = ConsentService(
-        hydra=hydra,
-        users=users,
-        audit=audit,
-        claims=ClaimsService(),
-        remember=True,
-        remember_for=2_592_000,
     )
     services = Services(
         login=login,

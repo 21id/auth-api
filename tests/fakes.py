@@ -28,6 +28,9 @@ CLIENT = ClientInfo(
     id="app-1",
     name="Demo app",
     redirect_uris=("https://app.example.org/cb",),
+    scopes=frozenset(
+        {"openid", "profile", "s21:campus", "email", "phone", "telegram", "offline_access"}
+    ),
     metadata={"tier": "trusted", "device_name": "Hall display", "room": "A-101"},
 )
 
@@ -97,6 +100,8 @@ class FakeAttempts:
             status=attempt.status,
             fail_reason=attempt.fail_reason,
             delivered=attempt.delivered,
+            consent=attempt.consent,
+            granted_scopes=attempt.granted_scopes,
         )
         return True
 
@@ -122,6 +127,15 @@ class FakeAttempts:
             for a in self.items.values()
         )
 
+    async def set_redirect(self, attempt_id: str, url: str) -> None:
+        self.items[attempt_id] = replace(self.items[attempt_id], redirect_url=url)
+
+    async def consume_consent(self, attempt_id: str) -> bool:
+        if self.items[attempt_id].consent_used:
+            return False
+        self.items[attempt_id] = replace(self.items[attempt_id], consent_used=True)
+        return True
+
     async def mark_completed(self, attempt_id: str) -> bool:
         if attempt_id in self.completed:
             return False
@@ -135,41 +149,59 @@ class FakeLimiter:
 
     def __init__(self, limits: RateLimits | None = None) -> None:
         self.limits = limits or RateLimits()
-        self.open: dict[str, str] = {}
-        self.locked: set[str] = set()
-        self.cooling: set[str] = set()
+        self.open: dict[tuple[str, str], str] = {}
+        self.locked: set[tuple[str, str]] = set()
+        self.cooling: set[tuple[str, str | None]] = set()
+        self.known: set[tuple[str, str]] = set()
         self.counts: dict[str, int] = {}
 
     def _hit(self, key: str) -> int:
         self.counts[key] = self.counts.get(key, 0) + 1
         return self.counts[key]
 
-    async def check_open(self, user_id: str) -> None:
-        if user_id in self.locked:
+    async def admit_source(self, source: str) -> None:
+        if source and self._hit(f"ip:{source}") > self.limits.ip_starts:
+            raise RateLimitedError
+
+    async def check_open(self, user_id: str, source: str) -> None:
+        if (user_id, source) in self.locked:
             raise AttemptLockedError
-        if user_id in self.cooling:
+        if (user_id, source) in self.cooling or (
+            (user_id, None) in self.cooling and (user_id, source) not in self.known
+        ):
             raise RateLimitedError
 
-    async def begin(self, user_id: str, attempt_id: str, *, ttl: int, client_ip: str) -> None:
-        await self.check_open(user_id)
-        if client_ip and self._hit(f"ip:{client_ip}") > self.limits.ip_starts:
+    async def begin(self, user_id: str, attempt_id: str, *, ttl: int, source: str) -> None:
+        await self.check_open(user_id, source)
+        key = (user_id, source)
+        if (
+            self._hit(f"starts:{user_id}:{source}") > self.limits.user_starts
+            or key in self.open
+            or (
+                key not in self.known and self._hit(f"target:{user_id}") > self.limits.target_starts
+            )
+        ):
             raise RateLimitedError
-        if self._hit(f"starts:{user_id}") > self.limits.user_starts:
-            raise RateLimitedError
-        if user_id in self.open:
-            raise RateLimitedError
-        self.open[user_id] = attempt_id
+        self.open[key] = attempt_id
 
-    async def release(self, user_id: str, attempt_id: str) -> None:
-        if self.open.get(user_id) == attempt_id:
-            del self.open[user_id]
+    async def release(self, user_id: str, attempt_id: str, *, source: str) -> None:
+        if self.open.get((user_id, source)) == attempt_id:
+            del self.open[user_id, source]
 
-    async def not_me(self, user_id: str) -> None:
-        self.locked.add(user_id)
+    async def not_me(self, user_id: str, source: str) -> None:
+        self.locked.add((user_id, source))
+        self.known.discard((user_id, source))
 
-    async def otp_failed(self, user_id: str) -> None:
-        if self._hit(f"otpfail:{user_id}") >= self.limits.otp_failure_budget:
-            self.cooling.add(user_id)
+    async def otp_failed(self, user_id: str, source: str) -> None:
+        # None is the budget shared by unfamiliar sources; "" is a real (unknown) source.
+        keys = [source] if (user_id, source) in self.known else [source, None]
+        for key in keys:
+            if self._hit(f"otpfail:{user_id}:{key}") >= self.limits.otp_failure_budget:
+                self.cooling.add((user_id, key))
+
+    async def trust(self, user_id: str, source: str) -> None:
+        if source:
+            self.known.add((user_id, source))
 
 
 class FakeAudit:
@@ -197,6 +229,7 @@ class FakePublisher:
 
 class FakeHydra:
     def __init__(self, *, client: ClientInfo = CLIENT, scopes: Sequence[str] = ("openid",)) -> None:
+        self.auth_time: int | None = None
         self.client = client
         self.scopes = tuple(scopes)
         self.skip = False
@@ -227,6 +260,10 @@ class FakeHydra:
         self.calls.append(("accept_login", {"challenge": challenge, **kwargs}))
         return "https://hydra.example.org/after-login"
 
+    async def reject_login(self, challenge: str, *, error: str, description: str) -> str:
+        self.calls.append(("reject_login", {"challenge": challenge, "error": error}))
+        return "https://app.example.org/cb?error=access_denied"
+
     async def get_consent(self, challenge: str) -> ConsentChallenge:
         self._check()
         return ConsentChallenge(
@@ -236,6 +273,15 @@ class FakeHydra:
             request_url=REQUEST_URL,
             requested_scope=self.scopes,
             skip=self.skip,
+            auth_time=self.auth_time,
+            attempt_id=next(
+                (
+                    call["context"]["attempt_id"]
+                    for name, call in reversed(self.calls)
+                    if name == "accept_login" and call.get("context")
+                ),
+                "",
+            ),
         )
 
     async def accept_consent(
@@ -246,6 +292,7 @@ class FakeHydra:
         id_token_claims: Mapping[str, Any],
         remember: bool,
         remember_for: int,
+        access_token_claims: Mapping[str, Any] | None = None,
     ) -> str:
         self.calls.append(
             (
@@ -255,6 +302,7 @@ class FakeHydra:
                     "claims": dict(id_token_claims),
                     "remember": remember,
                     "remember_for": remember_for,
+                    "access_token": access_token_claims,
                 },
             )
         )

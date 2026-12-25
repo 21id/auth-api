@@ -416,3 +416,12 @@ async def test_hardware_qr_revalidates_passkey_before_accepting_unlinked_user(wo
     hardware.active.return_value = True
     assert (await login.poll("poll", BINDING))["status"] == "approved"
     assert world.hydra.calls[-1][1]["amr"] == ["qr", "passkey"]
+
+
+async def test_recovery_revokes_every_factor_even_for_unverified_students(world: World) -> None:
+    store, _ = records()
+    store.revoke_factors.return_value = (2, 1)
+    service = Hardware(store, world.users, world.audit, PasskeyWebAuthn("localhost", ORIGIN))
+    assert await service.revoke_all("unverified") == {"passkeys": 2, "cards": 1}
+    store.revoke_factors.assert_awaited_once_with("unverified")
+    assert world.audit.events[-1][0] == "hardware.factors.revoke"

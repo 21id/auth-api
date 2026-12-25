@@ -15,12 +15,15 @@ if TYPE_CHECKING:
 claims = ClaimsService()
 
 
-def test_openid_has_no_claims_profile_has_names() -> None:
+def test_openid_has_no_claims_profile_keeps_old_names_next_to_standard_ones() -> None:
     assert claims.claims_for(STUDENT, ["openid"]) == {}
     assert claims.claims_for(STUDENT, ["openid", "profile"]) == {
         "login": "alice",
         "name": "Алиса",
         "surname": "Тестова",
+        "preferred_username": "alice",
+        "given_name": "Алиса",
+        "family_name": "Тестова",
     }
 
 
@@ -30,23 +33,24 @@ def test_each_scope_exposes_only_its_claims() -> None:
         "wave": "2026_03",
         "parallel": "Core",
     }
-    assert claims.claims_for(STUDENT, ["email"]) == {"personal_email": "alice@example.org"}
-    assert claims.claims_for(STUDENT, ["phone"]) == {"phone": "+70000000000"}
+    # Nothing proves either contact, so there is no *_verified claim.
+    assert claims.claims_for(STUDENT, ["email"]) == {
+        "personal_email": "alice@example.org",
+        "email": "alice@example.org",
+    }
+    assert claims.claims_for(STUDENT, ["phone"]) == {
+        "phone": "+70000000000",
+        "phone_number": "+70000000000",
+    }
     assert claims.claims_for(STUDENT, ["telegram"]) == {"telegram_id": 42}
     assert claims.claims_for(STUDENT, ["offline", "app:write"]) == {}
-
-
-def test_grantable_locks_required_and_drops_unknown() -> None:
-    requested = ["openid", "profile", "email", "phone", "app:write"]
-    assert claims.grantable(requested, []) == ["openid", "profile"]
-    assert claims.grantable(requested, ["phone", "app:write"]) == ["openid", "profile", "phone"]
 
 
 async def test_consent_accept_grants_selected_claims(world: World) -> None:
     world.hydra.scopes = ("openid", "profile", "email", "phone")
     prompt = await world.consent.begin("cc")
     assert isinstance(prompt, ConsentPrompt)
-    assert prompt.locked == ("openid", "profile")
+    assert [scope.name for scope in prompt.locked] == ["openid", "profile"]
     url = await world.consent.accept("cc", ["email"])
     assert url.endswith("after-consent")
     name, call = world.hydra.calls[-1]
@@ -121,7 +125,11 @@ async def test_sandbox_checks_access_and_returns_only_synthetic_claims(world: Wo
         "login": "teststudent",
         "name": "Test",
         "surname": "Student",
+        "preferred_username": "teststudent",
+        "given_name": "Test",
+        "family_name": "Student",
         "personal_email": "student@example.invalid",
+        "email": "student@example.invalid",
     }
     assert world.audit.events[-1][1]["user_id"] == STUDENT.id
 
