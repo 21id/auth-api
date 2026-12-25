@@ -2,6 +2,15 @@
 {% block title %}{{ t("sign_in") }} {{ client.name }}{% endblock %}
 {% block screen_class %} consent-screen{% endblock %}
 {% block content %}
+{% macro option(scope, label) %}
+<label class="scope-option">
+  <input type="checkbox" name="scope" value="{{ scope.name }}">
+  <span class="scope-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3.5 8 3 3 6-6"/></svg></span>
+  <span>{{ label }}{% if scope.sensitive %} <b class="sensitive">{{ t("sensitive") }}</b>{% endif %}
+    {% if scope.description(lang) %}<small>{{ scope.description(lang) }}</small>{% endif %}
+    {% if app.reasons.get(scope.name) %}<small>{{ t("app_reason", reason=app.reasons[scope.name]) }}</small>{% endif %}</span>
+</label>
+{% endmacro %}
 <form id="consent-form" method="post" action="/auth/consent" class="consent" data-slide-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="consent_challenge" value="{{ challenge }}">
@@ -18,27 +27,35 @@
   {% endif %}
 
   {% if client.is_sandbox %}<p class="sandbox">{{ t("sandbox_signin") }}</p>{% endif %}
+  {% if app.description %}<p class="app-about">{{ app.description }}</p>{% endif %}
+  {% if app.privacy_url or app.tos_url %}
+  <p class="app-links">
+    {% if app.privacy_url %}<a href="{{ app.privacy_url }}" rel="noopener noreferrer" target="_blank">{{ t("privacy_policy") }}</a>{% endif %}
+    {% if app.tos_url %}<a href="{{ app.tos_url }}" rel="noopener noreferrer" target="_blank">{{ t("terms_of_use") }}</a>{% endif %}
+  </p>
+  {% endif %}
 
   <p class="intro">{{ t("consent_intro") }}{% if domain %} <b class="accent">{{ domain }}</b>{% endif %}</p>
 
   <section class="box">
     <h2><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="5"/><path d="M2 23c0-6 4.5-9 10-9s10 3 10 9z"/></svg>{{ t("group_account") }}</h2>
-    {% if locked %}<p>{% for scope in locked %}{{ t("scope_" ~ scope) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if locked %}<p>{% for scope in locked %}{{ scope.title(lang) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
     {% if optional %}<hr><strong>{{ t("optional") }}</strong>{% endif %}
-    {% for scope in optional %}
-    <label class="scope-option">
-      <input type="checkbox" name="scope" value="{{ scope }}">
-      <span class="scope-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3.5 8 3 3 6-6"/></svg></span>
-      <span>{{ t("scope_" ~ scope) }}</span>
-    </label>
-    {% endfor %}
-    <p class="hint">{{ t("ongoing" if "offline_access" in optional else "once") }}</p>
+    {% for scope in optional %}{{ option(scope, scope.title(lang)) }}{% endfor %}
+    <p class="hint">{{ t("ongoing" if ongoing else "once") }}</p>
     {% if client.device_name or client.room %}
     <hr>
     {% if client.device_name %}<p>{{ t("device_label", device=client.device_name) }}</p>{% endif %}
     {% if client.room %}<p>{{ t("room_label", room=client.room) }}</p>{% endif %}
     {% endif %}
   </section>
+
+  {% if actions %}
+  <section class="box box-actions">
+    <h2>{{ t("group_actions") }}</h2>
+    {% for scope in actions %}{{ option(scope, t("via_app", client=client.name, title=scope.title(lang), provider=scope.provider.name)) }}{% endfor %}
+  </section>
+  {% endif %}
 
   <div class="slide" data-slide>
     <span class="slide-fill" aria-hidden="true"></span>
@@ -47,6 +64,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3 21 12 7 21Z"/></svg>
     </button>
   </div>
+  <button type="submit" name="action" value="accept" class="primary">{{ t("authorize") }}</button>
   <button type="submit" name="action" value="cancel" formnovalidate class="danger">{{ t("cancel") }}</button>
 </form>
 {% if complaint_url %}<p class="foot"><a href="{{ complaint_url }}" rel="noopener noreferrer" target="_blank">{{ t("complaint") }}</a></p>{% endif %}

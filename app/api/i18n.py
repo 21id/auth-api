@@ -1,9 +1,13 @@
-"""Tiny dictionary-based i18n: en (default), ru, uz."""
+"""Tiny dictionary-based i18n: en (default), ru, uz, uz_new, tg."""
 
 from collections.abc import Mapping
 
+from app.api.i18n_consent import CONSENT
+from app.api.i18n_tg import TG
+from app.api.i18n_uz_new import UZ_NEW
+
 DEFAULT = "en"
-SUPPORTED = ("en", "ru", "uz")
+SUPPORTED = ("en", "ru", "uz", "uz_new", "tg")
 
 EN: dict[str, str] = {
     "change_account": "Change account",
@@ -18,16 +22,13 @@ EN: dict[str, str] = {
     "developer_docs": "Developer documentation",
     "once": "Access is limited to this sign-in. The app cannot renew its token.",
     "ongoing": "Allow ongoing access only if you want the app to renew access while you are away. Otherwise access is limited to this sign-in.",
-    "scope_offline_access": "Allow ongoing access",
     "brand": "21ID",
     "login_title": "Sign in with 21ID",
     "continue_to": "to continue to {client}",
     "login_label": "School 21 login",
     "login_hint": "Your nickname on the platform",
     "continue": "Continue",
-    "err_not_found": "We couldn't find this login. Register in the 21ID bot first.",
     "err_locked": "This sign-in was reported as not yours and is blocked.",
-    "unverified_title": "Finish verification in the bot",
     "unverified_text": "This account isn't verified yet. Open the 21ID bot, complete verification, then come back and try again.",
     "push_title": "Confirm in Telegram",
     "push_text": "We sent a request to your Telegram. Tap this number in the bot:",
@@ -61,12 +62,6 @@ EN: dict[str, str] = {
     "badge_unverified": "Unverified application — check the website",
     "always_shared": "Always shared",
     "optional": "Optional",
-    "scope_openid": "Sign you in with 21ID",
-    "scope_profile": "Your login, name and surname",
-    "scope_s21:campus": "Your campus, wave and parallel",
-    "scope_email": "Your personal e-mail",
-    "scope_phone": "Your phone number",
-    "scope_telegram": "Your Telegram ID",
     "authorize": "Authorize",
     "slide": "Slide to authorize as",
     "cancel": "Cancel",
@@ -92,7 +87,6 @@ EN: dict[str, str] = {
     "title_device": "Connect a device",
     "title_device_done": "Device connected",
     "title_error": "Error",
-    "title_unverified": "Verification needed",
     "title_logout": "Sign out",
     "expires_label": "Expires in {n} s",
     "sign_in": "Sign in",
@@ -100,11 +94,15 @@ EN: dict[str, str] = {
     "group_account": "21ID account data",
     "authorizing": "Authorizing…",
     "authorize_as": "Authorize as {login}",
-    "sc_profile": "School 21 Login",
-    "sc_s21:campus": "Campus",
-    "sc_email": "Personal Email",
-    "sc_phone": "Phone Number",
-    "sc_telegram": "Telegram ID",
+    "error_rate": "Too many attempts. Wait a few minutes and try again.",
+    "location_unknown": "location unknown",
+    "request_from": "In Telegram, check that the request comes from:",
+    "push_help": "No message? Check the nickname and that you finished registration in the 21ID bot. When time runs out, you can choose another way.",
+    "consent_chat_hint": "After the number, Telegram asks what to share.",
+    "consent_page_hint": "After confirming, you'll review the permissions on this page.",
+    "other_ways": "Other ways to sign in",
+    "qr_retry": "Show a new code",
+    "failed_denied": "You tapped “Don't allow”, so sign-in was stopped.",
 }
 
 RU: dict[str, str] = {
@@ -120,15 +118,12 @@ RU: dict[str, str] = {
     "developer_docs": "Документация для разработчиков",
     "once": "Доступ только для этого входа. Приложение не сможет продлить токен.",
     "ongoing": "Если разрешить постоянный доступ, приложение сможет продлевать его без вашего участия. Иначе доступ действует только для этого входа.",
-    "scope_offline_access": "Разрешить постоянный доступ",
     "login_title": "Вход через 21ID",
     "continue_to": "чтобы продолжить в {client}",
     "login_label": "Логин School 21",
     "login_hint": "Ваш ник на платформе",
     "continue": "Продолжить",
-    "err_not_found": "Такой логин не найден. Сначала зарегистрируйтесь в боте 21ID.",
     "err_locked": "Этот вход отмечен как не ваш и заблокирован.",
-    "unverified_title": "Завершите верификацию в боте",
     "unverified_text": "Аккаунт ещё не подтверждён. Откройте бота 21ID, завершите верификацию и попробуйте снова.",
     "push_title": "Подтвердите в Telegram",
     "push_text": "Мы отправили запрос в ваш Telegram. Нажмите в боте это число:",
@@ -162,12 +157,6 @@ RU: dict[str, str] = {
     "badge_unverified": "Непроверенное приложение — проверьте сайт",
     "always_shared": "Передаётся всегда",
     "optional": "По желанию",
-    "scope_openid": "Вход через 21ID",
-    "scope_profile": "Логин, имя и фамилия",
-    "scope_s21:campus": "Кампус, волна и параллель",
-    "scope_email": "Личная почта",
-    "scope_phone": "Номер телефона",
-    "scope_telegram": "Telegram ID",
     "authorize": "Разрешить",
     "slide": "Сдвиньте — войти как",
     "cancel": "Отмена",
@@ -193,7 +182,6 @@ RU: dict[str, str] = {
     "title_device": "Подключение устройства",
     "title_device_done": "Устройство подключено",
     "title_error": "Ошибка",
-    "title_unverified": "Нужна верификация",
     "title_logout": "Выход",
     "expires_label": "Истекает через {n} с",
     "sign_in": "Вход в",
@@ -201,11 +189,15 @@ RU: dict[str, str] = {
     "group_account": "Данные аккаунта 21ID",
     "authorizing": "Авторизация…",
     "authorize_as": "Войти как {login}",
-    "sc_profile": "Логин School 21",
-    "sc_s21:campus": "Кампус",
-    "sc_email": "Личная почта",
-    "sc_phone": "Номер телефона",
-    "sc_telegram": "Telegram ID",
+    "error_rate": "Слишком много попыток. Подождите несколько минут и попробуйте снова.",
+    "location_unknown": "место неизвестно",
+    "request_from": "Проверьте в Telegram, что запрос пришёл отсюда:",
+    "push_help": "Нет сообщения? Проверьте ник и завершили ли вы регистрацию в боте 21ID. Когда время выйдет, можно выбрать другой способ.",
+    "consent_chat_hint": "После числа Telegram спросит, чем поделиться.",
+    "consent_page_hint": "После подтверждения проверьте разрешения на этой странице.",
+    "other_ways": "Другие способы входа",
+    "qr_retry": "Показать новый код",
+    "failed_denied": "Вы нажали «Не разрешать», поэтому вход остановлен.",
 }
 
 UZ: dict[str, str] = {
@@ -221,15 +213,12 @@ UZ: dict[str, str] = {
     "developer_docs": "Dasturchilar uchun hujjatlar",
     "once": "Faqat shu kirish uchun. Ilova tokenni yangilay olmaydi.",
     "ongoing": "Doimiy ruxsat bilan ilova sizsiz ham tokenni yangilashi mumkin. Aks holda ruxsat faqat shu kirish uchun amal qiladi.",
-    "scope_offline_access": "Doimiy ruxsat berish",
     "login_title": "21ID orqali kirish",
     "continue_to": "{client} ga davom etish uchun",
     "login_label": "School 21 logini",
     "login_hint": "Platformadagi nikingiz",
     "continue": "Davom etish",
-    "err_not_found": "Bunday login topilmadi. Avval 21ID botida ro'yxatdan o'ting.",
     "err_locked": "Bu kirish sizniki emas deb belgilangan va bloklangan.",
-    "unverified_title": "Botda tasdiqlashni yakunlang",
     "unverified_text": "Akkaunt hali tasdiqlanmagan. 21ID botini oching, tasdiqlashni yakunlang va qayta urinib ko'ring.",
     "push_title": "Telegramda tasdiqlang",
     "push_text": "Telegramingizga so'rov yubordik. Botda shu raqamni bosing:",
@@ -263,12 +252,6 @@ UZ: dict[str, str] = {
     "badge_unverified": "Tekshirilmagan ilova — saytni tekshiring",
     "always_shared": "Doim beriladi",
     "optional": "Ixtiyoriy",
-    "scope_openid": "21ID orqali kirish",
-    "scope_profile": "Login, ism va familiya",
-    "scope_s21:campus": "Kampus, oqim va parallel",
-    "scope_email": "Shaxsiy pochta",
-    "scope_phone": "Telefon raqami",
-    "scope_telegram": "Telegram ID",
     "authorize": "Ruxsat berish",
     "slide": "Suring va kiring:",
     "cancel": "Bekor qilish",
@@ -294,7 +277,6 @@ UZ: dict[str, str] = {
     "title_device": "Qurilmani ulash",
     "title_device_done": "Qurilma ulandi",
     "title_error": "Xato",
-    "title_unverified": "Tasdiqlash kerak",
     "title_logout": "Chiqish",
     "expires_label": "Tugashiga {n} s qoldi",
     "sign_in": "Kirish:",
@@ -302,14 +284,21 @@ UZ: dict[str, str] = {
     "group_account": "21ID hisob ma'lumotlari",
     "authorizing": "Ruxsat berilmoqda…",
     "authorize_as": "{login} sifatida ruxsat berish",
-    "sc_profile": "School 21 login",
-    "sc_s21:campus": "Kampus",
-    "sc_email": "Shaxsiy pochta",
-    "sc_phone": "Telefon raqami",
-    "sc_telegram": "Telegram ID",
+    "error_rate": "Juda ko'p urinish. Bir necha daqiqadan so'ng qayta urinib ko'ring.",
+    "location_unknown": "joylashuv noma'lum",
+    "request_from": "Telegramda so'rov shu yerdan kelganini tekshiring:",
+    "push_help": "Xabar kelmadimi? Nikni va 21ID botida ro'yxatdan o'tishni yakunlaganingizni tekshiring. Vaqt tugasa, boshqa usulni tanlashingiz mumkin.",
+    "consent_chat_hint": "Raqamdan so'ng Telegram nimani ulashishni so'raydi.",
+    "consent_page_hint": "Tasdiqlagach, ruxsatlarni shu sahifada ko'rib chiqasiz.",
+    "other_ways": "Boshqa kirish usullari",
+    "qr_retry": "Yangi kod ko'rsatish",
+    "failed_denied": "Siz «Ruxsat bermaslik» tugmasini bosdingiz, kirish to'xtatildi.",
 }
 
-CATALOGS: Mapping[str, Mapping[str, str]] = {"en": EN, "ru": RU, "uz": UZ}
+CATALOGS: Mapping[str, Mapping[str, str]] = {
+    lang: {**catalog, **CONSENT.get(lang, {})}
+    for lang, catalog in zip(SUPPORTED, (EN, RU, UZ, UZ_NEW, TG), strict=True)
+}
 
 
 def pick_language(query: str | None, cookie: str | None, accept_language: str | None) -> str:

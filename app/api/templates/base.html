@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ lang }}">
+<html lang="{{ lang | replace('uz_new', 'uz') }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,7 +14,7 @@
 </head>
 <body>
   <main class="screen{% block screen_class %}{% endblock %}">
-    <p class="logo" aria-label="{{ t('brand') }}">21ID</p>
+    <p class="logo">21ID</p>
     {% block content %}{% endblock %}
   </main>
 </body>

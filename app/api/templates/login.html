@@ -20,35 +20,40 @@
   <button type="submit" class="link">{{ t("change_account") }}</button>
 </form>
 {% else %}
-{% if error %}<p id="login-error" class="error" role="alert">{{ t(error) }}</p>{% endif %}
 <form method="post" action="/auth/login">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="login_challenge" value="{{ challenge }}">
   {% block login_fields %}
   <label for="login">{{ t("login_label") }}</label>
   <input id="login" name="login" type="text" required maxlength="64" autocomplete="username"
-         autocapitalize="none" spellcheck="false" value="{{ value }}" aria-describedby="{{ 'login-error ' if error }}login-hint" autofocus>
+         autocapitalize="none" spellcheck="false" aria-describedby="login-hint" autofocus>
   <p id="login-hint" class="hint">{{ t("login_hint") }}</p>
   <button type="submit" class="primary">{{ t("continue") }}</button>
   {% endblock %}
 </form>
-{% if portal_links %}
-<nav class="signin-methods" aria-label="{{ t('try_another') }}">
-  <a href="{{ portal_links.email }}">{{ t("signin_email") }}</a>
-  <a href="{{ portal_links.face }}">{{ t("signin_face") }}</a>
-  {% if portal_links.passkey %}<a href="{{ portal_links.passkey }}">{{ t("signin_passkey") }}</a>{% endif %}
-  {% if portal_links.id_card %}<a href="{{ portal_links.id_card }}">{{ t("signin_id_card") }}</a>{% endif %}
-  <a href="{{ portal_links.telegram }}">{{ t("signin_portal") }}</a>
-</nav>
-{% endif %}
-{% if client_id %}
-<div class="qr-login" data-qr-login data-challenge="{{ challenge }}" data-csrf="{{ csrf_token }}"
-     data-wait="{{ t('qr_wait') }}" data-expired="{{ t('qr_expired') }}"
-     data-denied="{{ t('qr_denied') }}" data-error="{{ t('qr_error') }}">
-  <button type="button" class="qr-start" data-qr-start>{{ t("qr_start") }}</button>
-  <img data-qr-image hidden alt="{{ t('qr_image') }}" width="200" height="200">
-  <p class="hint qr-status" data-qr-status role="status"></p>
-</div>
+{% if portal_links or client_id %}
+<section class="other-ways" aria-labelledby="other-ways-title">
+  <h2 id="other-ways-title">{{ t("other_ways") }}</h2>
+  {% if client_id %}
+  <div class="qr-login" data-qr-login data-challenge="{{ challenge }}" data-csrf="{{ csrf_token }}"
+       data-wait="{{ t('qr_wait') }}" data-expired="{{ t('qr_expired') }}"
+       data-denied="{{ t('qr_denied') }}" data-error="{{ t('qr_error') }}" data-retry="{{ t('qr_retry') }}">
+    <button type="button" class="choice" data-qr-start>{{ t("qr_start") }}</button>
+    <img data-qr-image hidden alt="{{ t('qr_image') }}" width="200" height="200">
+    <p class="hint qr-status" data-qr-status role="status"></p>
+    <p class="visually-hidden" data-qr-announce aria-live="polite"></p>
+  </div>
+  {% endif %}
+  {% if portal_links %}
+  <ul class="signin-methods">
+    <li><a class="choice" href="{{ portal_links.email }}">{{ t("signin_email") }}</a></li>
+    {% if portal_links.face %}<li><a class="choice" href="{{ portal_links.face }}">{{ t("signin_face") }}</a></li>{% endif %}
+    {% if portal_links.passkey %}<li><a class="choice" href="{{ portal_links.passkey }}">{{ t("signin_passkey") }}</a></li>{% endif %}
+    {% if portal_links.id_card %}<li><a class="choice" href="{{ portal_links.id_card }}">{{ t("signin_id_card") }}</a></li>{% endif %}
+    <li><a class="choice" href="{{ portal_links.telegram }}">{{ t("signin_portal") }}</a></li>
+  </ul>
+  {% endif %}
+</section>
 {% endif %}
 {% endif %}
 {% endblock %}

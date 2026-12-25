@@ -14,9 +14,13 @@
   <h1>{{ t("push_title") }}</h1>
   <p>{{ t("push_text") }}</p>
   <p class="number">{{ attempt.number }}</p>
-  <p class="muted" data-poll="{{ attempt.id }}" role="status">{{ t("push_waiting") }}</p>
+  {% if consent_mode != "none" %}<p>{{ t("consent_" ~ consent_mode ~ "_hint") }}</p>{% endif %}
+  <p class="muted">{{ t("request_from") }}<br>
+    <strong>{% if origin.device %}{{ origin.device }} · {% endif %}{{ [origin.city, origin.country] | select | join(", ") or t("location_unknown") }}{% if origin.ip %} · {{ origin.ip }}{% endif %}</strong></p>
+  <p class="waiting muted" data-poll="{{ attempt.id }}" role="status"><span class="spinner" aria-hidden="true"></span>{{ t("push_waiting") }}</p>
   <noscript><p><a href="">{{ t("noscript_refresh") }}</a></p></noscript>
   {{ countdown(remaining) }}
+  <p class="hint">{{ t("push_help") }}</p>
 {% elif is_pending %}
   <h1>{{ t("otp_title") }}</h1>
   <span data-poll="{{ attempt.id }}" hidden></span>
