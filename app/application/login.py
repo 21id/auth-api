@@ -5,9 +5,9 @@ import hmac
 import logging
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, Protocol
 
 from app.application.ports import (
     AttemptLimiter,
@@ -16,7 +16,14 @@ from app.application.ports import (
     RequestPublisher,
     client_domain,
 )
-from app.domain.attempt import Attempt, AttemptRepository, AttemptStatus, AuditLog, FailReason
+from app.domain.attempt import (
+    Attempt,
+    AttemptRepository,
+    AttemptStatus,
+    AuditLog,
+    FailReason,
+    RequestContext,
+)
 from app.domain.errors import (
     AttemptLockedError,
     AttemptStateError,
@@ -35,14 +42,40 @@ from app.domain.methods import (
     Outcome,
     StartContext,
 )
+from app.domain.policy import source_of
+from app.domain.user import UserView
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from app.domain.policy import FlowPolicy
-    from app.domain.user import UserRepository, UserView
+    from app.domain.user import UserRepository
 
 logger = logging.getLogger(__name__)
 
 Clock = Callable[[], datetime]
+
+# A Telegram consent answer applies only while the browser's attempt cookie is alive.
+CONSENT_WINDOW = timedelta(seconds=900)
+
+
+class ChatConsent(Protocol):
+    """What LoginService needs from the consent service to ask for consent in Telegram."""
+
+    async def describe(
+        self, scopes: Iterable[str], lang: str, *, sandbox: bool = False
+    ) -> list[dict[str, Any]]: ...
+
+    async def accept_from_chat(
+        self,
+        consent_challenge: str,
+        *,
+        user_id: str,
+        client_id: str,
+        requested: frozenset[str],
+        granted: list[str],
+        device_hint: str = "",
+    ) -> str: ...
 
 
 def utcnow() -> datetime:
@@ -57,6 +90,17 @@ def check_binding(attempt: Attempt, token: str | None) -> None:
     if not token or not hmac.compare_digest(hash_binding(token), attempt.binding_hash):
         msg = "attempt belongs to another browser"
         raise BindingError(msg)
+
+
+def decoy_user(login: str) -> UserView:
+    """Build a stand-in with stable limits: unknown nicknames behave like registered ones."""
+    key = hashlib.sha256(f"decoy:{login}".encode()).hexdigest()[:24]
+    return UserView(id=key, login=login, is_verified=False, telegram_id=0)
+
+
+def _origin(context: RequestContext) -> dict[str, str | None]:
+    """Audit source of an attempt: bot results arrive with no browser request to read it from."""
+    return {"ip": context.ip or None, "user_agent": context.device or None}
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +132,8 @@ class BotResult:
     attempt_id: str
     outcome: Outcome
     chosen: int | None = None
+    consent: str | None = None
+    granted_scopes: tuple[str, ...] = ()
 
 
 class LoginService:
@@ -104,6 +150,7 @@ class LoginService:
         limiter: AttemptLimiter,
         remember: bool = False,
         remember_for: int = 0,
+        consent: ChatConsent | None = None,
         clock: Clock = utcnow,
     ) -> None:
         self._hydra = hydra
@@ -116,6 +163,7 @@ class LoginService:
         self._limiter = limiter
         self._remember = remember
         self._remember_for = remember_for
+        self._consent = consent
         self._clock = clock
 
     async def begin(
@@ -159,16 +207,15 @@ class LoginService:
         challenge: str,
         login_name: str,
         *,
-        device_hint: str,
+        context: RequestContext,
         locale: str,
-        client_ip: str = "",
     ) -> StartedFlow:
-        user = await self._users.get_by_login(login_name.strip().lower())
-        if user is None:
-            kind = "user"
-            raise NotFoundError(kind, login_name)
-        if not user.is_verified:
-            raise UserNotVerifiedError
+        await self._limiter.admit_source(source_of(context.ip))
+        name = login_name.strip().lower()
+        user = await self._users.get_by_login(name)
+        # Unknown and unverified look the same: a nickname must not reveal registration.
+        if user is None or not user.is_verified:
+            user = decoy_user(name)
         binding_token = secrets.token_urlsafe(32)
         method = self._registry.get(self._policy.primary)
         attempt = await self._start(
@@ -176,9 +223,8 @@ class LoginService:
             method,
             challenge,
             binding_hash=hash_binding(binding_token),
-            device_hint=device_hint,
+            context=context,
             locale=locale,
-            client_ip=client_ip,
         )
         return StartedFlow(attempt, binding_token)
 
@@ -188,35 +234,34 @@ class LoginService:
         method_id: str,
         binding_token: str | None,
         *,
-        device_hint: str,
-        client_ip: str = "",
+        context: RequestContext,
     ) -> Attempt:
         previous = await self._owned(attempt_id, binding_token)
         if previous.status is AttemptStatus.LOCKED:
             raise AttemptLockedError
         if not self._policy.allows_fallback(previous.fail_reason):
             raise FallbackNotAllowedError
-        user = await self._require_user(previous.user_id)
+        user = await self._user_of(previous)
         allowed = self._registry.fallbacks(user, self._policy, exclude=previous.method)
         method = next((m for m in allowed if m.id == method_id), None)
         if method is None:
             raise MethodUnavailableError(method_id)
+        await self._limiter.admit_source(source_of(context.ip))
         return await self._start(
             user,
             method,
             previous.login_challenge,
             binding_hash=previous.binding_hash,
-            device_hint=device_hint,
+            context=context,
             locale=user.language or "",
             previous_id=previous.id,
-            client_ip=client_ip,
         )
 
     async def status(self, attempt_id: str, binding_token: str | None) -> AttemptView:
         attempt = await self._owned(attempt_id, binding_token)
         fallbacks: tuple[str, ...] = ()
         if self._policy.allows_fallback(attempt.fail_reason):
-            user = await self._require_user(attempt.user_id)
+            user = await self._user_of(attempt)
             existing = await self._attempts.by_challenge(attempt.login_challenge)
             used = {a.method for a in existing}
             if len(existing) < self._policy.max_attempts_per_challenge:
@@ -231,7 +276,8 @@ class LoginService:
         attempt = await self._owned(attempt_id, binding_token)
         if not attempt.is_open:
             return attempt
-        await self._limiter.check_open(attempt.user_id)
+        source = source_of(attempt.context.ip)
+        await self._limiter.check_open(attempt.user_id, source)
         # Spend the try first, atomically: parallel guesses cannot exceed tries_left.
         spent = await self._attempts.consume_try(attempt.id, self._clock())
         if spent is None:
@@ -240,20 +286,39 @@ class LoginService:
             spent, MethodInput(code=code), self._clock()
         )
         if updated.status is not AttemptStatus.APPROVED:
-            await self._limiter.otp_failed(spent.user_id)
+            await self._limiter.otp_failed(spent.user_id, source)
         if updated.status is spent.status:
             return updated
         return await self._transition(updated)
 
     async def apply_bot_result(self, result: BotResult) -> None:
         attempt = await self._attempts.get(result.attempt_id)
-        if attempt is None:
+        if attempt is None or attempt.decoy:
             logger.warning("result for unknown attempt", extra={"attempt_id": result.attempt_id})
             return
-        response = MethodInput(outcome=result.outcome, chosen=result.chosen)
+        response = MethodInput(
+            outcome=result.outcome,
+            chosen=result.chosen,
+            consent=result.consent,
+            granted_scopes=result.granted_scopes,
+        )
         updated = self._registry.get(attempt.method).finish(attempt, response, self._clock())
         if updated != attempt:
-            await self._transition(updated)
+            attempt = await self._transition(updated)
+        # Also on redelivery, in case Hydra was unreachable the first time.
+        if attempt.fail_reason is FailReason.DENIED and not attempt.redirect_url:
+            await self._reject_login(attempt)
+
+    async def _reject_login(self, attempt: Attempt) -> None:
+        try:
+            url = await self._hydra.reject_login(
+                attempt.login_challenge,
+                error="access_denied",
+                description="The student denied the request.",
+            )
+        except NotFoundError:
+            return  # The login request has expired: nothing left to reject.
+        await self._attempts.set_redirect(attempt.id, url)
 
     async def complete(self, attempt_id: str, binding_token: str | None) -> str:
         attempt = await self._owned(attempt_id, binding_token)
@@ -269,15 +334,60 @@ class LoginService:
                 acr=attempt.acr,
                 remember=self._remember,
                 remember_for=self._remember_for,
+                context={"attempt_id": attempt.id},
             )
         except BaseException:
             # Hydra failed: let the user retry instead of burning the approved attempt.
             await self._attempts.reopen_completion(attempt.id)
             raise
         await self._audit.record(
-            "login.completed", attempt_id=attempt.id, user_id=attempt.user_id, method=attempt.method
+            "login.completed",
+            attempt_id=attempt.id,
+            user_id=attempt.user_id,
+            method=attempt.method,
+            client_id=attempt.client_id,
+            **_origin(attempt.context),
         )
+        await self._limiter.trust(attempt.user_id, source_of(attempt.context.ip))
         return url
+
+    async def chat_consent(
+        self, consent_challenge: str, binding_token: str | None, *, device_hint: str = ""
+    ) -> str | None:
+        """Apply what the student allowed in Telegram while signing in from this browser.
+
+        None means there is nothing to apply and the consent page must be shown.
+        A denial never gets here: it rejects the login itself.
+        """
+        if self._consent is None or not binding_token:
+            return None
+        consent = await self._hydra.get_consent(consent_challenge)
+        attempt = await self._attempts.get(consent.attempt_id) if consent.attempt_id else None
+        if (
+            attempt is None
+            or not attempt.completed
+            or attempt.status is not AttemptStatus.APPROVED
+            or attempt.consent != "granted"
+            or not hmac.compare_digest(attempt.binding_hash, hash_binding(binding_token))
+            or self._clock() - attempt.created_at > CONSENT_WINDOW
+            or attempt.user_id != consent.subject
+            or attempt.client_id != consent.client.id
+            or set(attempt.scopes) != set(consent.requested_scope)
+            or not await self._attempts.consume_consent(attempt.id)
+        ):
+            return None
+        try:
+            return await self._consent.accept_from_chat(
+                consent_challenge,
+                user_id=attempt.user_id,
+                client_id=attempt.client_id,
+                requested=frozenset(attempt.scopes),
+                granted=list(attempt.granted_scopes),
+                device_hint=device_hint,
+            )
+        except AttemptStateError:
+            # E.g. a scope became sensitive meanwhile: fall back to the full consent page.
+            return None
 
     async def _start(
         self,
@@ -286,10 +396,9 @@ class LoginService:
         challenge: str,
         *,
         binding_hash: str,
-        device_hint: str,
+        context: RequestContext,
         locale: str,
         previous_id: str | None = None,
-        client_ip: str = "",
     ) -> Attempt:
         if await self._attempts.has_locked(challenge):
             raise AttemptLockedError
@@ -297,30 +406,54 @@ class LoginService:
             raise MethodUnavailableError(method.id)
         await self._check_challenge_budget(challenge, method)
         login = await self._hydra.get_login(challenge)
+        lang = locale or user.language or ""
+        details: list[dict[str, Any]] = []
+        if self._consent is not None:
+            details = await self._consent.describe(
+                login.requested_scope, lang or "en", sandbox=login.client.is_sandbox
+            )
         started = method.start(
             StartContext(
                 user=user,
                 login_challenge=challenge,
                 client_name=login.client.name,
                 client_domain=client_domain(login.request_url, login.client),
-                device_hint=device_hint,
-                locale=locale or user.language or "",
+                context=context,
+                locale=lang,
                 binding_hash=binding_hash,
                 now=self._clock(),
                 previous_id=previous_id,
+                client_id=login.client.id,
+                client_reviewed=login.client.security_reviewed,
+                requested_scopes=login.requested_scope,
+                scope_details=tuple(s for s in details if s["id"] != "openid"),
             )
         )
         attempt = started.attempt
+        decoy = not user.is_verified
+        if decoy:
+            # An empty hash matches no code, and no bot ever learns the attempt id.
+            attempt = replace(
+                attempt, decoy=user.login, code_hash="" if attempt.code_hash else None
+            )
+        source = source_of(context.ip)
         ttl = int((attempt.expires_at - self._clock()).total_seconds()) + 1
-        await self._limiter.begin(user.id, attempt.id, ttl=ttl, client_ip=client_ip)
+        await self._limiter.begin(user.id, attempt.id, ttl=ttl, source=source)
         # Persist first: the bot's answer may arrive before publish() returns.
         try:
             await self._attempts.add(attempt)
         except BaseException:
-            await self._limiter.release(user.id, attempt.id)
+            await self._limiter.release(user.id, attempt.id, source=source)
             raise
+        if decoy:
+            return attempt
         await self._audit.record(
-            "attempt.started", attempt_id=attempt.id, user_id=user.id, method=method.id
+            "attempt.started",
+            attempt_id=attempt.id,
+            user_id=user.id,
+            method=method.id,
+            client_id=login.client.id,
+            **_origin(context),
         )
         try:
             await self._publisher.publish(started.request)
@@ -358,12 +491,19 @@ class LoginService:
         """Compare-and-set the new state; on a lost race return what the winner stored."""
         if not await self._attempts.transition(updated):
             return await self._current(updated)
-        await self._audit_change(updated)
+        if not updated.decoy:
+            await self._audit_change(updated)
+        source = source_of(updated.context.ip)
         if not updated.is_open:
-            await self._limiter.release(updated.user_id, updated.id)
-        if updated.status is AttemptStatus.LOCKED:
-            await self._limiter.not_me(updated.user_id)
+            await self._limiter.release(updated.user_id, updated.id, source=source)
+        if updated.fail_reason is FailReason.NOT_ME:
+            await self._limiter.not_me(updated.user_id, source)
         return updated
+
+    async def _user_of(self, attempt: Attempt) -> UserView:
+        if attempt.decoy:
+            return decoy_user(attempt.decoy)
+        return await self._require_user(attempt.user_id)
 
     async def _require_user(self, user_id: str) -> UserView:
         user = await self._users.get_by_id(user_id)
@@ -378,5 +518,7 @@ class LoginService:
             attempt_id=attempt.id,
             user_id=attempt.user_id,
             method=attempt.method,
+            client_id=attempt.client_id,
             reason=attempt.fail_reason.value if attempt.fail_reason else None,
+            **_origin(attempt.context),
         )

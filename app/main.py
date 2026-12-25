@@ -13,6 +13,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 
+from app.api.context import client_ip
 from app.api.deps import Services
 from app.api.problems import register_problem_handlers
 from app.api.routers import (
@@ -49,6 +50,7 @@ from app.domain.methods import (
     TelegramPushMethod,
 )
 from app.domain.signing import derive_key
+from app.infrastructure.geoip import GeoIP
 from app.infrastructure.hardware_cards import UltralightC, VaultCardKeys
 from app.infrastructure.hydra import HydraAdminClient
 from app.infrastructure.mongo import (
@@ -60,10 +62,11 @@ from app.infrastructure.mongo import (
 )
 from app.infrastructure.mongo_hardware import MongoHardwareRecords
 from app.infrastructure.mongo_portal import MongoPortalRecords
+from app.infrastructure.mongo_scopes import MongoAppActions
 from app.infrastructure.redis_channel import RedisRequestPublisher, ResultsConsumer
 from app.infrastructure.redis_limiter import RedisAttemptLimiter
 from app.infrastructure.webauthn import PasskeyWebAuthn
-from app.logging import configure_logging, request_id_var
+from app.logging import client_var, configure_logging, request_id_var
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Awaitable, Callable
@@ -124,6 +127,17 @@ def build_services(
             VaultCardKeys(vault, settings.hardware_vault_mount) if vault else None,
             UltralightC() if settings.hardware_reader_token else None,
         )
+    consent_service = ConsentService(
+        hydra=hydra,
+        users=users,
+        audit=audit,
+        claims=ClaimsService(),
+        remember=settings.remember_consent_seconds > 0,
+        remember_for=settings.remember_consent_seconds,
+        sandbox_access=portal_records,
+        actions=MongoAppActions(db),
+        docs_client_id=settings.docs_client_id,
+    )
     login_service = LoginService(
         hydra=hydra,
         users=users,
@@ -135,18 +149,11 @@ def build_services(
         limiter=RedisAttemptLimiter(redis, settings.rate_limits),
         remember=settings.remember_login,
         remember_for=settings.remember_login_seconds,
+        consent=consent_service,
     )
     services = Services(
         login=login_service,
-        consent=ConsentService(
-            hydra=hydra,
-            users=users,
-            audit=audit,
-            claims=ClaimsService(),
-            remember=settings.remember_consent_seconds > 0,
-            remember_for=settings.remember_consent_seconds,
-            sandbox_access=portal_records,
-        ),
+        consent=consent_service,
         device=DeviceService(hydra=hydra, audit=audit),
         logout=LogoutService(hydra=hydra),
     )
@@ -159,8 +166,17 @@ def build_services(
         remember=settings.remember_login,
         remember_for=settings.remember_login_seconds,
         hardware=hardware_records if hardware_service else None,
+        face_enabled=settings.face_signin_enabled,
     )
-    qr_login = QRLogin(db["auth_qr"], hydra, users, audit, portal_login.hardware, attempts_repo)
+    qr_login = QRLogin(
+        db["auth_qr"],
+        hydra,
+        users,
+        audit,
+        portal_login.hardware,
+        attempts_repo,
+        portal_records if settings.face_signin_enabled else None,
+    )
     return services, portal_login, qr_login, hardware_service, secret
 
 
@@ -196,7 +212,7 @@ def _build_issuance_keys(
     )
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -227,6 +243,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 qr_login.audit,
                 qr_login.hardware,
                 settings.terminal_public_origin,
+                qr_login.faces,
             )
             app.state.hardware = hardware_service
             app.state.issuance_keys = _build_issuance_keys(settings, db, vault)
@@ -250,6 +267,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if settings.docs_visible else None,
     )
     app.state.settings = settings
+    app.state.geoip = GeoIP(settings.geoip_database_path)
 
     @app.middleware("http")
     async def request_context(
@@ -258,11 +276,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         supplied = request.headers.get("X-Request-ID", "")
         request_id = supplied if REQUEST_ID_RE.fullmatch(supplied) else uuid.uuid4().hex
         token = request_id_var.set(request_id)
+        client_token = client_var.set(
+            (client_ip(request) or None, request.headers.get("user-agent"))
+        )
         started = time.perf_counter()
         try:
             response = await call_next(request)
         finally:
             request_id_var.reset(token)
+            client_var.reset(client_token)
         response.headers["X-Request-ID"] = request_id
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)

@@ -5,9 +5,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Form, Request, Response
 
+from app.api.context import request_context
 from app.api.deps import ServicesDep
 from app.api.routers.portal import bind_portal, photo_of, signin_links
-from app.api.ua import device_hint
 from app.api.web import (
     BINDING_COOKIE,
     BINDING_MAX_AGE,
@@ -21,7 +21,6 @@ from app.api.web import (
 )
 from app.application.login import LoginPrompt
 from app.domain.attempt import AttemptStatus, FailReason
-from app.domain.errors import NotFoundError, UserNotVerifiedError
 
 router = APIRouter(prefix="/login", tags=["login"], include_in_schema=False)
 
@@ -33,16 +32,11 @@ _FAIL_KEYS = {
     FailReason.DELIVERY_FAILED: "failed_delivery",
     FailReason.TOO_MANY_TRIES: "failed_too_many",
     FailReason.NOT_ME: "failed_locked",
+    FailReason.DENIED: "failed_denied",
 }
 
 
-def client_ip(request: Request) -> str:
-    return request.client.host if request.client else ""
-
-
-async def _prompt_page(
-    request: Request, prompt: LoginPrompt, *, error: str = "", value: str = ""
-) -> Response:
+async def _prompt_page(request: Request, prompt: LoginPrompt) -> Response:
     user = prompt.user
     settings = settings_of(request)
     response = render(
@@ -55,6 +49,7 @@ async def _prompt_page(
         portal_links=signin_links(
             prompt.login.challenge,
             prompt.login.request_url,
+            face=settings.face_signin_enabled,
             passkey=bool(settings.hardware_portal_token),
             id_card=bool(settings.hardware_reader_token),
         ),
@@ -62,8 +57,6 @@ async def _prompt_page(
         user=user,
         photo=await photo_of(request, user.id) if user else "",
         domain=prompt.domain,
-        error=error,
-        value=value,
     )
     await bind_portal(request, response, prompt.login.challenge)
     return response
@@ -84,21 +77,12 @@ async def login_submit(
     login_challenge: Annotated[str, Form()],
     login: Annotated[str, Form(max_length=64)],
 ) -> Response:
-    try:
-        flow = await services.login.submit_login(
-            login_challenge,
-            login,
-            device_hint=device_hint(request.headers.get("user-agent")),
-            locale="",
-            client_ip=client_ip(request),
-        )
-    except NotFoundError:
-        prompt = await services.login.begin(login_challenge)
-        if isinstance(prompt, LoginPrompt):
-            return await _prompt_page(request, prompt, error="err_not_found", value=login)
-        return redirect(prompt.url)
-    except UserNotVerifiedError:
-        return render(request, "unverified.html", status_code=403)
+    flow = await services.login.submit_login(
+        login_challenge,
+        login,
+        context=request_context(request),
+        locale="",
+    )
     response = redirect(f"/auth/login/attempt/{flow.attempt.id}")
     set_cookie(
         response, settings_of(request), BINDING_COOKIE, flow.binding_token, max_age=BINDING_MAX_AGE
@@ -130,12 +114,16 @@ async def attempt_page(
 ) -> Response:
     view = await services.login.status(attempt_id, binding)
     attempt = view.attempt
+    if attempt.redirect_url:
+        return redirect(attempt.redirect_url)
     remaining = max(0, int((attempt.expires_at - datetime.now(UTC)).total_seconds()))
     return render(
         request,
         "attempt.html",
         attempt=attempt,
         is_push=attempt.method == "tg_push",
+        origin=attempt.context,
+        consent_mode=attempt.consent_mode,
         is_pending=attempt.status is AttemptStatus.PENDING,
         is_approved=attempt.status is AttemptStatus.APPROVED,
         fail_key=_FAIL_KEYS.get(attempt.fail_reason) if attempt.fail_reason else None,
@@ -167,11 +155,7 @@ async def fallback(
     binding: Binding = None,
 ) -> Response:
     attempt = await services.login.fallback(
-        attempt_id,
-        method,
-        binding,
-        device_hint=device_hint(request.headers.get("user-agent")),
-        client_ip=client_ip(request),
+        attempt_id, method, binding, context=request_context(request)
     )
     return redirect(f"/auth/login/attempt/{attempt.id}")
 

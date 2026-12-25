@@ -4,11 +4,11 @@ import hashlib
 import hmac
 import secrets
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
-from app.domain.attempt import Attempt, FailReason
+from app.domain.attempt import Attempt, FailReason, RequestContext
 from app.domain.errors import MethodUnavailableError
 
 if TYPE_CHECKING:
@@ -18,7 +18,11 @@ if TYPE_CHECKING:
     from app.domain.policy import FlowPolicy
     from app.domain.user import UserView
 
-CHANNEL_VERSION = 1
+# v2 adds request context and chat consent to push_approve; OTP messages are unchanged.
+PUSH_VERSION = 2
+OTP_VERSION = 1
+RESULT_VERSIONS = (1, 2)
+CONSENT_ANSWERS = ("granted", "denied", "page")
 Outcome = Literal["chosen", "not_me", "delivered", "delivery_failed"]
 OUTCOMES: tuple[str, ...] = ("chosen", "not_me", "delivered", "delivery_failed")
 PUSH_NUMBER_RANGE = range(10, 100)
@@ -31,11 +35,24 @@ class StartContext:
     login_challenge: str
     client_name: str
     client_domain: str
-    device_hint: str
+    context: RequestContext
     locale: str
     binding_hash: str
     now: datetime
     previous_id: str | None = None
+    client_id: str = ""
+    client_reviewed: bool = False
+    requested_scopes: tuple[str, ...] = ()
+    # Catalog entries ({id, title, sensitive}) for the requested scopes, in the student's language.
+    scope_details: tuple[dict[str, Any], ...] = ()
+
+    @property
+    def consent_mode(self) -> str:
+        if not self.scope_details:
+            return "none"
+        # Another app's actions need the page, which names that app and leaves them unchecked.
+        needs_page = any(s["sensitive"] or s.get("provider") for s in self.scope_details)
+        return "page" if needs_page else "chat"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,10 +72,14 @@ class OutboundRequest:
     numbers: tuple[int, ...] = ()
     channel: Literal["telegram", "email"] | None = None
     code: str | None = None
+    context: RequestContext = field(default_factory=RequestContext)
+    client_reviewed: bool = False
+    scopes: tuple[dict[str, Any], ...] = ()
+    consent_mode: str = "none"
 
     def to_payload(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
-            "v": CHANNEL_VERSION,
+            "v": PUSH_VERSION if self.type == "push_approve" else OTP_VERSION,
             "type": self.type,
             "attempt_id": self.attempt_id,
             "user_id": self.user_id,
@@ -71,7 +92,22 @@ class OutboundRequest:
             "expires_at": self.expires_at,
         }
         if self.type == "push_approve":
-            payload["numbers"] = list(self.numbers)
+            payload.update(
+                numbers=list(self.numbers),
+                ip=self.context.ip,
+                city=self.context.city,
+                country=self.context.country,
+                device=self.context.device[:80],
+                app={
+                    "name": self.client_name,
+                    "domain": self.client_domain,
+                    "reviewed": self.client_reviewed,
+                },
+                scopes=[{k: s[k] for k in ("id", "title", "sensitive")} for s in self.scopes],
+                consent_mode=self.consent_mode,
+                # Hydra creates the consent challenge only after the browser finishes login.
+                consent_url=None,
+            )
         else:
             payload["channel"] = self.channel
             payload["code"] = self.code
@@ -91,6 +127,8 @@ class MethodInput:
     outcome: Outcome | None = None
     chosen: int | None = None
     code: str | None = None
+    consent: str | None = None
+    granted_scopes: tuple[str, ...] = ()
 
 
 class _Described(Protocol):
@@ -127,6 +165,8 @@ def _new_attempt(method: _Described, ctx: StartContext, ttl: int, **extra: Any) 
         expires_at=ctx.now + timedelta(seconds=ttl),
         binding_hash=ctx.binding_hash,
         previous_id=ctx.previous_id,
+        context=ctx.context,
+        client_id=ctx.client_id,
         **extra,
     )
 
@@ -153,6 +193,8 @@ class TelegramPushMethod:
             self._policy.push_ttl_seconds,
             number=self._rng.choice(numbers),
             numbers=numbers,
+            scopes=ctx.requested_scopes,
+            consent_mode=ctx.consent_mode,
         )
         request = OutboundRequest(
             type="push_approve",
@@ -162,10 +204,14 @@ class TelegramPushMethod:
             login=ctx.user.login,
             client_name=ctx.client_name,
             client_domain=ctx.client_domain,
-            device_hint=ctx.device_hint,
+            device_hint=ctx.context.device,
             locale=ctx.locale,
             expires_at=int(attempt.expires_at.timestamp()),
             numbers=numbers,
+            context=ctx.context,
+            client_reviewed=ctx.client_reviewed,
+            scopes=ctx.scope_details,
+            consent_mode=attempt.consent_mode,
         )
         return Started(attempt, request)
 
@@ -175,15 +221,32 @@ class TelegramPushMethod:
             return attempt
         match response.outcome:
             case "chosen":
-                if response.chosen == attempt.number:
-                    return attempt.approve()
-                return attempt.fail(FailReason.WRONG_NUMBER)
+                return self._chosen(attempt, response)
             case "not_me":
                 return attempt.lock()
             case "delivery_failed":
                 return attempt.fail(FailReason.DELIVERY_FAILED)
             case _:
                 return attempt
+
+    def _chosen(self, attempt: Attempt, response: MethodInput) -> Attempt:
+        if response.consent == "denied":
+            return attempt.deny()
+        if response.chosen != attempt.number:
+            return attempt.fail(FailReason.WRONG_NUMBER)
+        return self._with_consent(attempt.approve(), response)
+
+    @staticmethod
+    def _with_consent(attempt: Attempt, response: MethodInput) -> Attempt:
+        """Keep a Telegram answer only if this attempt offered it, within the requested set."""
+        if attempt.consent_mode != "chat" or response.consent is None:
+            return attempt
+        granted = (
+            tuple(s for s in attempt.scopes if s in response.granted_scopes)
+            if response.consent == "granted"
+            else ()
+        )
+        return replace(attempt, consent=response.consent, granted_scopes=granted)
 
 
 class _OtpMethod:
@@ -213,7 +276,7 @@ class _OtpMethod:
             login=ctx.user.login,
             client_name=ctx.client_name,
             client_domain=ctx.client_domain,
-            device_hint=ctx.device_hint,
+            device_hint=ctx.context.device,
             locale=ctx.locale,
             expires_at=int(attempt.expires_at.timestamp()),
             channel=self.channel,

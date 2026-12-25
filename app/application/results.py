@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from app.application.login import BotResult, LoginService
 from app.domain import signing
 from app.domain.errors import InvalidSignatureError
-from app.domain.methods import CHANNEL_VERSION, OUTCOMES, Outcome
+from app.domain.methods import CONSENT_ANSWERS, OUTCOMES, RESULT_VERSIONS, Outcome
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_AGE_SECONDS = 600
+MAX_SCOPES = 64
 
 
 def parse_result(
@@ -38,7 +39,7 @@ def parse_result(
         payload.get("at"),
     )
     if (
-        payload.get("v") != CHANNEL_VERSION
+        payload.get("v") not in RESULT_VERSIONS
         or not isinstance(attempt_id, str)
         or outcome not in OUTCOMES
         or not isinstance(at, int)
@@ -50,8 +51,25 @@ def parse_result(
     if abs(now().timestamp() - at) > MAX_AGE_SECONDS:
         msg = "expired message"
         raise InvalidSignatureError(msg)
+    consent, granted = None, []
+    if payload["v"] > 1:
+        consent, granted = payload.get("consent"), payload.get("granted_scopes") or []
+        if (
+            consent not in (None, *CONSENT_ANSWERS)
+            or not isinstance(granted, list)
+            or len(granted) > MAX_SCOPES
+            or not all(isinstance(scope, str) for scope in granted)
+        ):
+            msg = "invalid consent"
+            raise InvalidSignatureError(msg)
     checked: Outcome = outcome
-    return BotResult(attempt_id=attempt_id, outcome=checked, chosen=chosen)
+    return BotResult(
+        attempt_id=attempt_id,
+        outcome=checked,
+        chosen=chosen,
+        consent=consent,
+        granted_scopes=tuple(granted),
+    )
 
 
 async def handle_result(service: LoginService, secret: bytes, raw: str | bytes) -> bool:

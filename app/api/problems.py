@@ -83,7 +83,7 @@ _DOMAIN_MAP: dict[type[DomainError], tuple[int, str, str]] = {
     MethodUnavailableError: (status.HTTP_409_CONFLICT, "method-unavailable", "error_generic"),
     FallbackNotAllowedError: (status.HTTP_409_CONFLICT, "fallback-not-allowed", "error_generic"),
     AttemptStateError: (status.HTTP_409_CONFLICT, "attempt-state", "error_generic"),
-    RateLimitedError: (status.HTTP_429_TOO_MANY_REQUESTS, "rate-limited", "error_generic"),
+    RateLimitedError: (status.HTTP_429_TOO_MANY_REQUESTS, "rate-limited", "error_rate"),
     AttemptLockedError: (status.HTTP_423_LOCKED, "attempt-locked", "failed_locked"),
     InvalidSignatureError: (status.HTTP_400_BAD_REQUEST, "invalid-message", "error_generic"),
     UpstreamError: (status.HTTP_502_BAD_GATEWAY, "upstream", "error_generic"),

@@ -1,6 +1,7 @@
 """Hydra admin API client (https://www.ory.sh/docs/hydra/reference/api)."""
 
 import hmac
+import time
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -12,6 +13,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 _GONE = {404, 410}
+# Methods whose sign-in is completed right after the student passes the check.
+_FRESH_AMR = {"tg_push", "otp_tg", "otp_email"}
 
 
 def _client(data: Mapping[str, Any]) -> ClientInfo:
@@ -21,6 +24,7 @@ def _client(data: Mapping[str, Any]) -> ClientInfo:
         redirect_uris=tuple(data.get("redirect_uris") or ()),
         metadata=data.get("metadata") or {},
         subject_type=data.get("subject_type") or "public",
+        scopes=frozenset(str(data.get("scope") or "").split()),
     )
 
 
@@ -72,6 +76,8 @@ class HydraAdminClient:
         acr: str,
         remember: bool,
         remember_for: int,
+        context: Mapping[str, str] | None = None,
+        auth_time: int | None = None,
     ) -> str:
         login = await self.get_login(challenge)
         body: dict[str, Any] = {
@@ -90,8 +96,23 @@ class HydraAdminClient:
             body["amr"] = list(amr)
         if acr:
             body["acr"] = acr
+        if auth_time is None and _FRESH_AMR.intersection(amr):
+            auth_time = int(time.time())
+        if context or auth_time is not None:
+            body["context"] = dict(context or {})
+            if auth_time is not None:
+                body["context"]["auth_time"] = auth_time
         data = await self._call(
             "PUT", "login/accept", params={"login_challenge": challenge}, body=body
+        )
+        return str(data["redirect_to"])
+
+    async def reject_login(self, challenge: str, *, error: str, description: str) -> str:
+        data = await self._call(
+            "PUT",
+            "login/reject",
+            params={"login_challenge": challenge},
+            body={"error": error, "error_description": description},
         )
         return str(data["redirect_to"])
 
@@ -104,6 +125,8 @@ class HydraAdminClient:
             request_url=data.get("request_url", ""),
             requested_scope=tuple(data.get("requested_scope") or ()),
             skip=bool(data.get("skip")),
+            attempt_id=str((data.get("context") or {}).get("attempt_id") or ""),
+            auth_time=(data.get("context") or {}).get("auth_time"),
         )
 
     async def accept_consent(
@@ -114,12 +137,16 @@ class HydraAdminClient:
         id_token_claims: Mapping[str, Any],
         remember: bool,
         remember_for: int,
+        access_token_claims: Mapping[str, Any] | None = None,
     ) -> str:
+        session = {"id_token": dict(id_token_claims)}
+        if access_token_claims:
+            session["access_token"] = dict(access_token_claims)
         body = {
             "grant_scope": list(grant_scope),
             "remember": remember,
             "remember_for": remember_for,
-            "session": {"id_token": dict(id_token_claims)},
+            "session": session,
         }
         data = await self._call(
             "PUT", "consent/accept", params={"consent_challenge": challenge}, body=body

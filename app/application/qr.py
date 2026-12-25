@@ -2,7 +2,7 @@
 
 import hashlib
 import secrets
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
@@ -13,8 +13,8 @@ from app.domain.errors import AttemptLockedError, BindingError, UserNotVerifiedE
 if TYPE_CHECKING:
     from app.application.hardware import FactorMethod, HardwareRecords
     from app.application.ports import HydraClient
-    from app.domain.attempt import AttemptRepository, AuditLog
-    from app.domain.user import UserRepository
+    from app.domain.attempt import AttemptRepository, AuditLog, RequestContext
+    from app.domain.user import UserRepository, UserView
 
 LIFETIME = 120
 
@@ -31,6 +31,35 @@ class QRRecords(Protocol):
     async def find_one(self, query: dict[str, Any], /) -> dict[str, Any] | None: ...
 
 
+class FaceRecords(Protocol):
+    async def active_face(self, subject: str, credential_id: str) -> bool: ...
+
+
+async def verify_approver(
+    record: dict[str, Any],
+    user: UserView,
+    hardware: HardwareRecords | None,
+    faces: FaceRecords | None,
+) -> str | None:
+    """Check that the factor of the approving session is still valid; return it.
+
+    None is a Telegram or e-mail session. `faces` is None while Face ID sign-in is off.
+    """
+    method = record.get("method")
+    credential = record.get("credential_id", "")
+    if method in {"passkey", "id_card"}:
+        if not hardware or not await hardware.active(
+            Factor(cast("FactorMethod", method), user.id, credential)
+        ):
+            raise BindingError
+    elif method == "face":
+        if not faces or not await faces.active_face(user.id, credential):
+            raise BindingError
+    elif method is not None or user.telegram_id != record.get("telegram_id"):
+        raise UserNotVerifiedError
+    return method
+
+
 @dataclass
 class QRLogin:
     records: QRRecords
@@ -39,8 +68,11 @@ class QRLogin:
     audit: AuditLog
     hardware: HardwareRecords | None = None
     attempts: AttemptRepository | None = None
+    faces: FaceRecords | None = None
 
-    async def issue(self, challenge: str, browser: str) -> tuple[str, str] | None:
+    async def issue(
+        self, challenge: str, browser: str, context: RequestContext
+    ) -> tuple[str, str] | None:
         login = await self.hydra.get_login(challenge)
         if login.skip or not login.client.id:
             return None
@@ -60,6 +92,8 @@ class QRLogin:
                 "domain": client_domain(login.request_url, login.client),
                 "scopes": list(login.requested_scope),
                 "secure": login.client.security_reviewed,
+                # Shown on the approving phone, to spot a code relayed from somewhere else.
+                **asdict(context),
             },
             upsert=True,
         )
@@ -73,20 +107,14 @@ class QRLogin:
         if not record:
             return {"status": "pending" if await self.records.find_one(query) else "expired"}
         if record["state"] == "denied":
+            await self.audit.record("qr.denied", method="qr")
             return {"status": "denied"}
         user = await self.users.get_by_id(record["subject"])
         if not user or not user.is_verified:
             raise UserNotVerifiedError
         if self.attempts and await self.attempts.has_locked(record["challenge"]):
             raise AttemptLockedError
-        method = record.get("method")
-        if method in {"passkey", "id_card"}:
-            if not self.hardware or not await self.hardware.active(
-                Factor(cast("FactorMethod", method), user.id, record.get("credential_id", ""))
-            ):
-                raise BindingError
-        elif method is not None or user.telegram_id != record["telegram_id"]:
-            raise UserNotVerifiedError
+        method = await verify_approver(record, user, self.hardware, self.faces)
         url = await self.hydra.accept_login(
             record["challenge"],
             subject=user.id,

@@ -38,6 +38,7 @@ class MongoPortalRecords:
                 doc["method"],
                 doc.get("browser", ""),
                 doc.get("credential_id", ""),
+                int(doc["auth_time"].timestamp()) if doc.get("auth_time") else None,
             )
         return None
 

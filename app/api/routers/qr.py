@@ -3,6 +3,7 @@ from typing import Annotated
 import segno
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
+from app.api.context import request_context
 from app.api.web import CSRF_COOKIE, require_csrf, settings_of
 from app.application.qr import LIFETIME, QRLogin
 
@@ -14,7 +15,7 @@ async def issue(
     request: Request, challenge: Annotated[str, Form(min_length=1, max_length=8192)]
 ) -> dict[str, str | int]:
     service: QRLogin = request.app.state.qr
-    pair = await service.issue(challenge, request.cookies[CSRF_COOKIE])
+    pair = await service.issue(challenge, request.cookies[CSRF_COOKIE], request_context(request))
     if not pair:
         raise HTTPException(409, "Login already completed")
     token, poll = pair

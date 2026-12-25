@@ -41,6 +41,7 @@ from app.application.ports import client_domain
 from app.application.qr import QRLogin
 from app.config import Settings
 from app.domain.signing import derive_key
+from app.infrastructure.geoip import GeoIP
 from app.infrastructure.hardware_cards import UltralightC, VaultCardKeys
 from app.infrastructure.hydra import HydraAdminClient
 from app.infrastructure.mongo import user_from_document
@@ -259,6 +260,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1
 app.state.synthetic_demo = True
 app.state.db = db
 app.state.settings = settings
+app.state.geoip = GeoIP()
 # Only the demo adapts the synchronous in-memory collection to the async interface.
 async_db = cast("AsyncDatabase[dict[str, Any]]", MemoryDatabase())
 portal_records = MongoPortalRecords(async_db)
@@ -286,7 +288,14 @@ app.state.portal_login = PortalLogin(
 app.state.qr = QRLogin(
     cast("QRRecords", Records("auth_qr")), hydra, Users(), Audit(), hardware_records
 )
+
+
+async def no_chat_consent(*_args: object, **_kwargs: object) -> None:
+    """Skip chat consent: the demo has no bot, so it is always asked on the page."""
+
+
 app.state.services = SimpleNamespace(
+    login=SimpleNamespace(chat_consent=no_chat_consent),
     consent=ConsentService(
         hydra=hydra,
         users=Users(),
@@ -295,7 +304,7 @@ app.state.services = SimpleNamespace(
         remember=False,
         remember_for=0,
         sandbox_access=portal_records,
-    )
+    ),
 )
 register_problem_handlers(app)
 app.include_router(qr.router, prefix="/auth")

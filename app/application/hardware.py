@@ -69,6 +69,7 @@ class HardwareRecords(Protocol):
     async def active_card(self, uid: str) -> Card | None: ...
     async def active(self, factor: Factor) -> bool: ...
     async def approve_qr(self, scan: str, factor: Factor) -> bool: ...
+    async def revoke_factors(self, subject: str) -> tuple[int, int]: ...
 
 
 class WebAuthn(Protocol):
@@ -218,6 +219,15 @@ class Hardware:
         factor = await self.consume(proof, binding)
         if not await self.records.approve_qr(hash_binding(scan), factor):
             raise AttemptStateError
+        await self.audit.record("qr.approved", user_id=factor.subject, method=factor.method)
+
+    async def revoke_all(self, subject: str) -> dict[str, int]:
+        """Account recovery: works for unverified students too, and may be repeated."""
+        passkeys, cards = await self.records.revoke_factors(subject)
+        await self.audit.record(
+            "hardware.factors.revoke", user_id=subject, passkeys=passkeys, cards=cards
+        )
+        return {"passkeys": passkeys, "cards": cards}
 
     async def provision(self, card: Card) -> None:
         if self.card_keys is None:

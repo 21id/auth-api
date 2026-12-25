@@ -87,6 +87,18 @@ class MongoHardwareRecords:
         )
         return result.modified_count == 1
 
+    async def revoke_factors(self, subject: str) -> tuple[int, int]:
+        passkeys = await self._passkeys.update_many(
+            {"subject": subject, **_PASSKEY}, {"$set": {"revoked_at": now()}}
+        )
+        if not ObjectId.is_valid(subject):
+            return passkeys.modified_count, 0
+        # Without a key reference a card can no longer sign in; its issuance history stays.
+        cards = await self._cards.update_many(
+            {**_ACTIVE, "subject": ObjectId(subject)}, {"$set": {"key_ref": ""}}
+        )
+        return passkeys.modified_count, cards.modified_count
+
     async def devices(self, subject: str) -> list[dict[str, Any]]:
         cursor = (
             self._passkeys.find(

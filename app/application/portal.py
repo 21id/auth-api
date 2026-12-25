@@ -7,7 +7,13 @@ from typing import TYPE_CHECKING, Protocol
 
 from app.application.hardware import Factor
 from app.application.login import hash_binding
-from app.domain.errors import AttemptLockedError, BindingError, NotFoundError, UserNotVerifiedError
+from app.domain.errors import (
+    AttemptLockedError,
+    BindingError,
+    MethodUnavailableError,
+    NotFoundError,
+    UserNotVerifiedError,
+)
 
 if TYPE_CHECKING:
     from app.application.hardware import HardwareRecords
@@ -26,6 +32,8 @@ class PortalHandoff:
     method: str
     browser: str = ""
     credential_id: str = ""
+    # When the portal session behind this handoff was signed in.
+    auth_time: int | None = None
 
 
 class PortalRecords(Protocol):
@@ -47,6 +55,7 @@ class PortalLogin:
     remember: bool = False
     remember_for: int = 0
     hardware: HardwareRecords | None = None
+    face_enabled: bool = False
 
     async def bind(self, challenge: str, browser: str) -> None:
         await self.records.bind(
@@ -74,6 +83,9 @@ class PortalLogin:
             )
         ):
             raise BindingError
+        if handoff.method == "face" and not self.face_enabled:
+            await self._face_denied(handoff.subject)
+            raise MethodUnavailableError(handoff.method)
         if self.attempts and await self.attempts.has_locked(handoff.challenge):
             raise AttemptLockedError
         user = await self.users.get_by_id(handoff.subject)
@@ -88,6 +100,7 @@ class PortalLogin:
         if handoff.method == "face" and not await self.records.active_face(
             handoff.subject, handoff.credential_id
         ):
+            await self._face_denied(handoff.subject)
             raise BindingError
         url = await self.hydra.accept_login(
             handoff.challenge,
@@ -96,9 +109,13 @@ class PortalLogin:
             acr="",
             remember=self.remember,
             remember_for=self.remember_for,
+            auth_time=handoff.auth_time,
         )
         await self.audit.record("login.portal", user_id=user.id, method=handoff.method)
         return url
+
+    async def _face_denied(self, subject: str) -> None:
+        await self.audit.record("login.denied", user_id=subject, method="face")
 
     async def photo(self, subject: str) -> str:
         token = secrets.token_urlsafe(32)

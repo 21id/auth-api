@@ -2,17 +2,18 @@
 
 import secrets
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from app.application.hardware import Factor
-from app.application.qr import LIFETIME, QRRecords, digest
+from app.application.qr import LIFETIME, QRRecords, digest, verify_approver
+from app.domain.attempt import RequestContext
 from app.domain.errors import BindingError, UserNotVerifiedError
 
 if TYPE_CHECKING:
-    from app.application.hardware import FactorMethod, HardwareRecords
+    from app.application.hardware import HardwareRecords
+    from app.application.qr import FaceRecords
     from app.domain.attempt import AuditLog
     from app.domain.user import UserRepository, UserView
 
@@ -31,8 +32,9 @@ class TerminalLogin:
     audit: AuditLog
     hardware: HardwareRecords | None
     public_origin: str
+    faces: FaceRecords | None = None
 
-    async def issue(self) -> dict[str, Any]:
+    async def issue(self, origin: RequestContext | None = None) -> dict[str, Any]:
         scan = str(uuid.uuid4())
         poll = secrets.token_urlsafe(32)
         now = datetime.now(UTC)
@@ -49,6 +51,8 @@ class TerminalLogin:
                 "domain": urlsplit(self.public_origin).hostname or "",
                 "scopes": [],
                 "secure": False,
+                # Empty when the terminal sent none: approval screens then show it as unknown.
+                **asdict(origin or RequestContext()),
             },
             upsert=True,
         )
@@ -81,19 +85,17 @@ class TerminalLogin:
             user = await self._verified(record)
         except BindingError, UserNotVerifiedError:
             return {"status": "denied"}
-        await self.audit.record("login.terminal", user_id=user.id)
+        await self.audit.record(
+            "login.terminal",
+            user_id=user.id,
+            ip=record.get("ip") or None,
+            user_agent=record.get("device") or None,
+        )
         return {"status": "approved", "subject": user.id, "display": user.login}
 
     async def _verified(self, record: dict[str, Any]) -> UserView:
         user = await self.users.get_by_id(record.get("subject", ""))
         if not user or not user.is_verified:
             raise UserNotVerifiedError
-        method = record.get("method")
-        if method in {"passkey", "id_card"}:
-            if not self.hardware or not await self.hardware.active(
-                Factor(cast("FactorMethod", method), user.id, record.get("credential_id", ""))
-            ):
-                raise BindingError
-        elif method is not None or user.telegram_id != record.get("telegram_id"):
-            raise UserNotVerifiedError
+        await verify_approver(record, user, self.hardware, self.faces)
         return user

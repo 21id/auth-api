@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.api.web import settings_of
 from app.application.hardware import Card, Hardware, PasskeyOperation
 from app.domain.errors import BindingError, MethodUnavailableError
+from app.logging import actor_var, client_var
 
 Token = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{43}$")]
 Subject = Annotated[str, Field(pattern=r"^[a-f0-9]{24}$")]
@@ -22,8 +23,17 @@ def _authenticate(authorization: str, secret: str) -> None:
         raise BindingError
 
 
-def require_portal(request: Request, authorization: Authorization = "") -> None:
+async def require_portal(  # async: context variables set in a thread would be lost
+    request: Request,
+    authorization: Authorization = "",
+    x_client_ip: Annotated[str, Header(max_length=64)] = "",
+    x_client_user_agent: Annotated[str, Header(max_length=512)] = "",
+    x_actor_id: Annotated[str, Header(max_length=24)] = "",
+) -> None:
     _authenticate(authorization, settings_of(request).hardware_portal_token.get_secret_value())
+    # Audit the student's browser, never the portal server's own connection.
+    client_var.set((x_client_ip or None, x_client_user_agent or None))
+    actor_var.set(x_actor_id or None)
 
 
 def require_reader(request: Request, authorization: Authorization = "") -> None:
@@ -146,6 +156,11 @@ async def passkey_list(payload: DeviceOwner, service: Service) -> dict[str, list
 async def passkey_revoke(payload: Revoke, service: Service) -> dict[str, bool]:
     await service.revoke(payload.subject, payload.id)
     return {"ok": True}
+
+
+@portal.post("/factors/revoke")
+async def factors_revoke(payload: DeviceOwner, service: Service) -> dict[str, int]:
+    return await service.revoke_all(payload.subject)
 
 
 @portal.post("/proof/consume")

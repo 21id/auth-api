@@ -38,13 +38,20 @@ async def bind_portal(request: Request, response: Response, challenge: str) -> N
 
 
 def signin_links(
-    challenge: str, request_url: str, *, passkey: bool = False, id_card: bool = False
+    challenge: str,
+    request_url: str,
+    *,
+    face: bool = False,
+    passkey: bool = False,
+    id_card: bool = False,
 ) -> dict[str, str]:
     form = {"challenge": challenge}
     prompts = parse_qs(urlsplit(request_url).query).get("prompt", [])
     if any("login" in value.split() for value in prompts):
         form["switch"] = "1"
-    methods = ["telegram", "email", "face"]
+    methods = ["telegram", "email"]
+    if face:
+        methods.append("face")
     if passkey:
         methods.append("passkey")
     if id_card:

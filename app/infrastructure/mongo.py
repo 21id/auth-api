@@ -9,8 +9,9 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from pymongo import AsyncMongoClient, ReturnDocument
 
-from app.domain.attempt import Attempt, AttemptStatus, FailReason
+from app.domain.attempt import Attempt, AttemptStatus, FailReason, RequestContext
 from app.domain.user import UserView
+from app.infrastructure.security_events import RETENTION_SECONDS, security_event
 
 if TYPE_CHECKING:
     from pymongo.asynchronous.database import AsyncDatabase
@@ -84,6 +85,8 @@ def attempt_to_document(attempt: Attempt) -> dict[str, Any]:
     doc["status"] = attempt.status.value
     doc["fail_reason"] = attempt.fail_reason.value if attempt.fail_reason else None
     doc["numbers"] = list(attempt.numbers)
+    doc["scopes"] = list(attempt.scopes)
+    doc["granted_scopes"] = list(attempt.granted_scopes)
     return doc
 
 
@@ -108,6 +111,15 @@ def attempt_from_document(doc: dict[str, Any]) -> Attempt:
         tries_left=doc.get("tries_left", 0),
         delivered=doc.get("delivered", False),
         completed=doc.get("completed", False),
+        context=RequestContext(**doc.get("context", {})),
+        client_id=doc.get("client_id", ""),
+        scopes=tuple(doc.get("scopes", ())),
+        consent_mode=doc.get("consent_mode", "none"),
+        consent=doc.get("consent"),
+        granted_scopes=tuple(doc.get("granted_scopes", ())),
+        consent_used=doc.get("consent_used", False),
+        decoy=doc.get("decoy", ""),
+        redirect_url=doc.get("redirect_url", ""),
     )
 
 
@@ -134,6 +146,8 @@ class MongoAttemptRepository:
                     "status": attempt.status.value,
                     "fail_reason": attempt.fail_reason.value if attempt.fail_reason else None,
                     "delivered": attempt.delivered,
+                    "consent": attempt.consent,
+                    "granted_scopes": list(attempt.granted_scopes),
                 }
             },
         )
@@ -155,6 +169,9 @@ class MongoAttemptRepository:
     async def reopen_completion(self, attempt_id: str) -> None:
         await self._attempts.update_one({"_id": attempt_id}, {"$set": {"completed": False}})
 
+    async def set_redirect(self, attempt_id: str, url: str) -> None:
+        await self._attempts.update_one({"_id": attempt_id}, {"$set": {"redirect_url": url}})
+
     async def has_locked(self, login_challenge: str) -> bool:
         found = await self._attempts.find_one(
             {"login_challenge": login_challenge, "status": AttemptStatus.LOCKED.value}, {"_id": 1}
@@ -167,13 +184,25 @@ class MongoAttemptRepository:
         )
         return result.modified_count == 1
 
+    async def consume_consent(self, attempt_id: str) -> bool:
+        result = await self._attempts.update_one(
+            {"_id": attempt_id, "consent_used": False}, {"$set": {"consent_used": True}}
+        )
+        return result.modified_count == 1
+
 
 class MongoAuditLog:
+    """`audit` is this service's history; `security_events` is the trail shared with web and bot."""
+
     def __init__(self, db: AsyncDatabase[dict[str, Any]]) -> None:
         self._audit = db["audit"]
+        self._security = db["security_events"]
 
     async def record(self, event: str, **fields: object) -> None:
-        await self._audit.insert_one({"event": event, "at": datetime.now(UTC), **fields})
+        at = datetime.now(UTC)
+        await self._audit.insert_one({"event": event, "at": at, **fields})
+        if shared := security_event(event, at, fields):
+            await self._security.insert_one(shared)
 
 
 async def ensure_indexes(db: AsyncDatabase[dict[str, Any]], retention_seconds: int) -> None:
@@ -187,5 +216,6 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, Any]], retention_seconds: i
     attempts = db["auth_attempt"]
     await attempts.create_index("created_at", expireAfterSeconds=retention_seconds)
     await attempts.create_index("login_challenge")
+    await db["security_events"].create_index("at", expireAfterSeconds=RETENTION_SECONDS)
     await db["audit"].create_index("at")
     await db["audit"].create_index([("event", 1), ("user_id", 1), ("client_id", 1), ("at", -1)])
