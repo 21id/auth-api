@@ -1,0 +1,43 @@
+<!-- Справочник CLI | Все команды 21id, их параметры и вывод. -->
+<section id="install">
+  <h2>Установка и вход</h2>
+  <pre><code>git clone https://github.com/21id/serverless
+cd serverless &amp;&amp; bun install
+cd packages/cli &amp;&amp; bun link   # puts `21id` on your PATH
+21id login     # opens the browser with a short code
+21id whoami
+21id logout    # revokes the token</code></pre>
+  <p><code>21id-cli</code> и <code>@21id/app</code> пока не опубликованы в npm, поэтому ставьте их из репозитория. В проект <code>21id init</code> копирует SDK в <code>vendor/21id-app</code>: выполните <code>bun install</code> и добавьте папку в git.</p>
+  <p><code>login</code> использует OAuth device flow встроенного публичного клиента <code>21id-cli</code> с разрешениями <code>openid profile offline_access apps:manage</code>. Страница показывает, откуда пришёл запрос: <strong>никогда не подтверждайте код, присланный кем-то другим</strong>. Токен хранится в <code>~/.config/21id/token.json</code> с правами 0600. Для <code>deploy</code>, <code>rollback</code> и изменения секретов нужен вход за последние 30 минут: иначе сервер отвечает <code>428</code>, и CLI просит войти заново.</p>
+</section>
+
+<section id="commands">
+  <h2>Команды</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Команда</th><th>Что делает</th></tr></thead>
+    <tbody>
+      <tr><td><code>21id apps</code></td><td>Список ваших приложений 21ID</td></tr>
+      <tr><td><code>21id init [folder] [--slug s] [--app id]</code></td><td>Создаёт небольшое рабочее приложение. Файлы не перезаписывает.</td></tr>
+      <tr><td><code>21id link [app]</code></td><td>Связывает папку с приложением на хостинге (id или slug)</td></tr>
+      <tr><td><code>21id dev [--port 4321]</code></td><td>Локальный запуск с вымышленным студентом</td></tr>
+      <tr><td><code>21id build [--update-lock]</code></td><td>Сборка в <code>.21id/out</code></td></tr>
+      <tr><td><code>21id deploy [--update-lock]</code></td><td>Сборка и публикация</td></tr>
+      <tr><td><code>21id rollback [version]</code></td><td>Вернуть более раннюю версию</td></tr>
+      <tr><td><code>21id logs [--follow]</code></td><td>Логи сервера и прокси</td></tr>
+      <tr><td><code>21id api-logs</code></td><td>Вызовы 21ID и School 21 из приложения</td></tr>
+      <tr><td><code>21id secrets list | set &lt;NAME&gt; [value] | rm &lt;NAME&gt;</code></td><td>Секреты сервера</td></tr>
+      <tr><td><code>21id domains list | add &lt;domain&gt; | verify &lt;domain&gt; | rm &lt;domain&gt;</code></td><td>Свои домены</td></tr>
+      <tr><td><code>21id open</code></td><td>Открыть приложение в браузере</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="options">
+  <h2>Параметры, скрипты и локальный запуск</h2>
+  <ul>
+    <li><code>--json</code> выводит машиночитаемый результат и никогда не ждёт человека. <code>--app &lt;id&gt;</code> заменяет значение из <code>21id.json</code>, <code>--dir &lt;folder&gt;</code> выбирает проект, <code>--no-open</code> не открывает браузер, <code>--help</code> показывает всё.</li>
+    <li>Для другой установки 21ID войдите так: <code>21id login --issuer &lt;url&gt; --api &lt;url&gt; --deploy &lt;url&gt;</code>. Адреса сохраняются вместе с токеном.</li>
+    <li>Код выхода: 0 — готово, 1 — ошибка, 2 — неверный вызов.</li>
+    <li><code>21id dev</code> поднимает портал на указанном порту, а приложение на следующем, пересобирает при изменениях, читает секреты из <code>.env</code> и хранит данные в <code>.21id/dev</code>. К 21ID и School 21 он не обращается: ответы вымышленные, разрешения берутся из <code>scopes</code> в <code>21id.json</code>.</li>
+  </ul>
+</section>

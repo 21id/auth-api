@@ -5,6 +5,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Built-in `21id-cli` client (device flow, `apps:manage`, consent asked every time), registered with `python -m app.register_cli`; the device page warns about codes sent by others and, with the device endpoint relayed, shows where the request came from.
+- Permissions `school:students:read` (granted by an administrator) and a fuller `school:read` description.
+- Mini-app developer documentation in English and Russian.
 - Sign-in requests show the device, IP and place; `TRUSTED_PROXIES` and an optional local GeoIP database (`GEOIP_DATABASE_PATH`).
 - Bot channel v2: permissions can be approved in Telegram after the number match; sensitive ones stay on the consent page.
 - Limits and "Not me" apply to the source that asked, so a stranger cannot lock a student out. Unknown and unverified nicknames get the same waiting page, with nothing sent. "Don't allow" in Telegram ends the login.

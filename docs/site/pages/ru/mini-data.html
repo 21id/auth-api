@@ -1,0 +1,88 @@
+<!-- Данные, API и расписания | SQLite, KV, npm-пакеты, данные 21ID и School 21, cron и секреты. -->
+<section id="database">
+  <h2>База SQLite</h2>
+  <p>Отдельная база на приложение, доступна только через <code>db</code>. Переживает деплои и откаты.</p>
+  <ul>
+    <li>Один оператор на запрос, всегда с параметрами <code>?</code>. <code>db.batch</code> выполняет до 100 операторов в одной транзакции.</li>
+    <li><code>db.migrate</code> применяет каждый id миграции один раз, по порядку; в миграции может быть несколько операторов.</li>
+    <li>Запрещены: <code>ATTACH</code>, <code>DETACH</code>, <code>PRAGMA</code>, свои <code>BEGIN</code>/<code>COMMIT</code>/<code>SAVEPOINT</code>, <code>load_extension</code>.</li>
+    <li>50 МБ; 2 секунды на вызов; 5000 строк и 5 МБ на результат; 100 000 символов SQL; 999 параметров.</li>
+  </ul>
+</section>
+
+<section id="kv">
+  <h2>KV-кэш</h2>
+  <p>JSON-значения с необязательным сроком жизни в секундах.</p>
+  <ul>
+    <li>Ключ 1–512 символов, значение до 1 МБ, всего 10 МБ.</li>
+    <li><code>kv.list</code> возвращает до 1000 ключей (по умолчанию 100).</li>
+  </ul>
+</section>
+
+<section id="packages">
+  <h2>npm-пакеты через esm.sh</h2>
+  <p>Импортируйте по URL с точной версией. CLI скачивает при сборке, записывает хеш в <code>21id.lock.json</code> и включает код в бандл: во время работы ничего не загружается.</p>
+  <pre><code>import { z } from "https://esm.sh/zod@3.24.1";</code></pre>
+  <p>Добавьте lock-файл в git. Если модуль изменился, сборка остановится; принять изменение — <code>21id build --update-lock</code>. Импорты по имени, кроме <code>@21id/app</code> и модулей <code>node:</code> и <code>bun:</code>, не принимаются.</p>
+</section>
+
+<section id="api21">
+  <h2>Методы 21ID</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Метод</th><th>Разрешение</th><th>Результат</th></tr></thead>
+    <tbody>
+      <tr><td><code>me</code></td><td><code>openid</code></td><td>Claims студента</td></tr>
+      <tr><td><code>contacts</code></td><td><code>contacts:read</code></td><td><code>{ telegram, phone, other, sharing }</code></td></tr>
+      <tr><td><code>communities</code></td><td><code>communities:read</code></td><td><code>{ items: [{ id, title }] }</code></td></tr>
+      <tr><td><code>card</code></td><td><code>card:read</code></td><td><code>{ card: { student_id, document, issued_at } | null }</code></td></tr>
+      <tr><td><code>directory.search</code></td><td><code>directory:read</code></td><td>Параметры <code>q, campus, wave, tribe, parallel, after, limit</code> (до 50). <code>{ items: [{ nickname, photo_url, campus, wave, parallel, tribe }], next }</code>. Один вызов в секунду на студента.</td></tr>
+      <tr><td><code>messages.send</code></td><td><code>messages:send</code></td><td>Параметры <code>template_id, recipient, values, idempotency_key</code>. <code>{ id, status: "accepted" }</code>. Только у опубликованных приложений, с одобренными <a href="index.html#messages">шаблонами сообщений</a> и их лимитами.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="school21">
+  <h2>API School 21</h2>
+  <p>Ответы передаются так, как их отдаёт School 21; 21ID их не кэширует. С <code>school:read</code> приложение читает <strong>только текущего студента</strong>:</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Метод</th><th>Параметры</th></tr></thead>
+    <tbody>
+      <tr><td><code>profile</code>, <code>points</code>, <code>skills</code>, <code>coalition</code>, <code>badges</code></td><td>нет</td></tr>
+      <tr><td><code>projects</code></td><td><code>limit</code> (1–1000, по умолчанию 50), <code>offset</code>, <code>status</code>: <code>ASSIGNED</code>, <code>REGISTERED</code>, <code>IN_PROGRESS</code>, <code>ACCEPTED</code>, <code>FAILED</code></td></tr>
+      <tr><td><code>xpHistory</code></td><td><code>limit</code>, <code>offset</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>С разрешением <code>school:students:read</code> от администратора, только у опубликованного приложения, — ещё и для любого студента, без сессии (передайте <code>null</code>):</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Метод</th><th>Параметры</th></tr></thead>
+    <tbody>
+      <tr><td><code>campuses</code>, <code>projects.graph</code></td><td>нет</td></tr>
+      <tr><td><code>campusStudents</code></td><td><code>campusId</code>, <code>limit</code>, <code>offset</code></td></tr>
+      <tr><td><code>student</code>, <code>studentPoints</code>, <code>studentCoalition</code></td><td><code>login</code></td></tr>
+      <tr><td><code>studentProjects</code></td><td><code>login</code>, <code>limit</code>, <code>offset</code>, <code>status</code></td></tr>
+      <tr><td><code>studentXpHistory</code></td><td><code>login</code>, <code>limit</code>, <code>offset</code></td></tr>
+      <tr><td><code>project</code></td><td><code>projectId</code></td></tr>
+    </tbody>
+  </table></div>
+  <h3>Лимиты и логи</h3>
+  <ul>
+    <li>1 запрос в секунду на приложение, 3 в секунду на все приложения вместе, 5000 в сутки на приложение (50 000 с <code>school:students:read</code>).</li>
+    <li>Сверх лимита: <code>429 school21_limited</code> с <code>retry_after</code> в секундах. Кэшируйте ответы в <code>kv</code> и растягивайте фоновую работу.</li>
+    <li>Каждый вызов записывается: метод, статус и длительность, но не данные. Смотрите <code>21id api-logs</code> или портал; записи хранятся 30 дней.</li>
+  </ul>
+</section>
+
+<section id="schedules">
+  <h2>Расписания</h2>
+  <pre><code>"schedules": [{ "cron": "*/15 * * * *", "path": "/api/sync" }]</code></pre>
+  <p>Cron из пяти полей в UTC, не больше 5 записей и не чаще раза в минуту. Хост отправляет <code>POST</code> на ваш путь с заголовком <code>x-21id-schedule</code>; клиенты не могут его подделать, поэтому проверяйте. На запуск даётся 60 секунд, запуски не пересекаются. Сессии студента в расписании нет.</p>
+  <pre><code>if (url.pathname === "/api/sync" &amp;&amp; request.headers.has("x-21id-schedule")) { /* … */ }</code></pre>
+</section>
+
+<section id="secrets">
+  <h2>Секреты</h2>
+  <pre><code>21id secrets set API_KEY     # reads the value from stdin
+21id secrets list            # names only
+21id secrets rm API_KEY</code></pre>
+  <p>До 32 секретов по 4 КБ, на хосте зашифрованы, серверу передаются переменными окружения; изменение перезапускает приложение. В именах <code>A-Z</code>, цифры и <code>_</code>; <code>TWENTYONE_</code>, <code>BUN_</code>, <code>NODE_</code>, <code>*_PROXY</code>, <code>PATH</code> и <code>HOME</code> зарезервированы. Не кладите секреты в <code>public/</code>.</p>
+</section>

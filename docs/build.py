@@ -11,11 +11,24 @@ from urllib.parse import urlsplit
 
 DOCS = Path(__file__).resolve().parent
 SITE = DOCS / "site"
-PAGES = ("index", "reference", "console")
+# Mini-app pages share a generated sidebar, in this order.
+MINI = ("mini", "mini-launch", "mini-hosting", "mini-cli", "mini-sdk", "mini-data", "mini-security")
+TOP = ("index", "mini", "reference", "console")
+PAGES = (*TOP[:1], *MINI, *TOP[2:])
 SCRIPTS = {"reference": ["reference.js"], "console": ["oauth.js", "console.js"]}
 UI = {
     "en": {
         "index": "Guide",
+        "mini": "Mini-apps",
+        "nav_mini": "Start",
+        "nav_mini-launch": "Launch and window",
+        "nav_mini-hosting": "Hosting and review",
+        "nav_mini-cli": "CLI",
+        "nav_mini-sdk": "SDK",
+        "nav_mini-data": "Data and APIs",
+        "nav_mini-security": "Security and errors",
+        "previous": "Previous",
+        "next": "Next",
         "reference": "API reference",
         "console": "Sandbox console",
         "skip": "Skip to content",
@@ -30,6 +43,16 @@ UI = {
     },
     "ru": {
         "index": "Руководство",
+        "mini": "Мини-приложения",
+        "nav_mini": "Начало",
+        "nav_mini-launch": "Запуск и окно",
+        "nav_mini-hosting": "Хостинг и проверка",
+        "nav_mini-cli": "CLI",
+        "nav_mini-sdk": "SDK",
+        "nav_mini-data": "Данные и API",
+        "nav_mini-security": "Безопасность и ошибки",
+        "previous": "Назад",
+        "next": "Дальше",
         "reference": "Справочник API",
         "console": "Песочница",
         "skip": "К содержимому",
@@ -81,39 +104,79 @@ def sections(page: str, url: str) -> list[dict[str, str]]:
     ]
 
 
+def snippets() -> dict[str, str]:
+    """Code samples kept as real files, as `%%snippet_<file_name>%%` values."""
+    return {
+        "snippet_" + path.name.replace(".", "_"): html.escape(
+            path.read_text(encoding="utf-8").rstrip("\n"), quote=False
+        )
+        for path in sorted((SITE / "snippets").iterdir())
+    }
+
+
+def mini_layout(name: str, ui: dict[str, str], title: str, description: str, content: str) -> str:
+    """Wrap the sections of a mini-app page with its hero, sidebar and pager."""
+    anchors = "".join(
+        f'<a href="#{anchor}">{plain(heading)}</a>'
+        for anchor, heading in re.findall(
+            r'<section id="([\w-]+)"[^>]*>\s*<h2>(.*?)</h2>', content, re.DOTALL
+        )
+    )
+    links = []
+    for page in MINI:
+        here = ' aria-current="page"' if page == name else ""
+        links.append(f'<a href="{page}.html"{here}>{ui["nav_" + page]}</a>')
+        if page == name:
+            links.append(f'<div class="sub">{anchors}</div>')
+    at = MINI.index(name)
+    pager = "".join(
+        f'<a class="{kind}" href="{MINI[i]}.html"><span>{ui[kind]}</span>{ui["nav_" + MINI[i]]}</a>'
+        for kind, i in (("previous", at - 1), ("next", at + 1))
+        if 0 <= i < len(MINI)
+    )
+    return (
+        f'<div class="hero hero-slim"><div class="wrap"><p class="eyebrow">{ui["mini"]}</p>'
+        f"<h1>{html.escape(title)}</h1><p>{html.escape(description)}</p></div></div>\n"
+        f'<div class="wrap layout"><aside><nav aria-label="{ui["mini"]}">{"".join(links)}</nav>'
+        f'</aside>\n<main id="main">\n{content}\n<nav class="pager">{pager}</nav></main></div>'
+    )
+
+
 def render(lang: str, name: str, config: dict[str, str]) -> tuple[str, str]:
     text = (SITE / "pages" / lang / f"{name}.html").read_text(encoding="utf-8")
     meta = re.match(r"<!--\s*(.*?)\s*\|\s*(.*?)\s*-->\n", text)
     if meta is None:
         msg = f"{lang}/{name}.html must start with <!-- title | description -->"
         raise SystemExit(msg)
-    content = fill(text[meta.end() :], config)
+    content = fill(text[meta.end() :], config | snippets())
     root = "" if lang == "en" else "../"
     ui = UI[lang]
     current = ' aria-current="page"'
+    section = "mini" if name in MINI else name
     nav = "".join(
-        f'<a href="{page}.html"{current if page == name else ""}>{ui[page]}</a>' for page in PAGES
+        f'<a href="{page}.html"{current if page == section else ""}>{ui[page]}</a>' for page in TOP
     )
     other = f"ru/{name}.html" if lang == "en" else f"../{name}.html"
     scripts = "".join(
         f'<script defer src="{root}assets/{script}"></script>'
         for script in ["site.js", *SCRIPTS.get(name, [])]
     )
+    page = mini_layout(name, ui, meta[1], meta[2], content) if name in MINI else content
     layout = (SITE / "layout.html").read_text(encoding="utf-8")
     values = {
         **config,
         **{f"t_{key}": value for key, value in ui.items()},
         "lang": lang,
         "page": name,
-        "title": meta[1],
-        "description": meta[2],
+        "title": html.escape(meta[1]),
+        "description": html.escape(meta[2]),
         "root": root,
         "nav": nav,
         "other_url": other,
         "other_lang": "ru" if lang == "en" else "en",
         "scripts": scripts,
         "csp": csp(config),
-        "content": content,
+        "content": page,
     }
     return fill(layout, values), content
 

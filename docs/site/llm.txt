@@ -59,3 +59,13 @@ Each app has a test client ID for its owner and invited testers, with synthetic
 data. Test endpoints: %%appUrl%%/api/v1/sandbox/...
 
 There are no webhooks.
+
+## Mini-apps
+
+- %%docsUrl%%/mini.html
+- %%docsUrl%%/mini-launch.html
+- %%docsUrl%%/mini-hosting.html
+- %%docsUrl%%/mini-cli.html
+- %%docsUrl%%/mini-sdk.html
+- %%docsUrl%%/mini-data.html
+- %%docsUrl%%/mini-security.html

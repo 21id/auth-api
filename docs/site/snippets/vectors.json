@@ -1,0 +1,43 @@
+{
+  "about": "Test key only: the private seed is bytes 0..31. Never use it for a real app.",
+  "keys": [
+    {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "alg": "EdDSA",
+      "use": "sig",
+      "kid": "Vkdap1RjR0wChd9d",
+      "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+    }
+  ],
+  "cases": [
+    {
+      "name": "valid",
+      "data": "eyJhbGciOiJFZERTQSIsImtpZCI6IlZrZGFwMVJqUjB3Q2hkOWQiLCJ0eXAiOiIyMWlkLWxhdW5jaCtqd3QifQ.eyJzdWIiOiJ0ZXN0LXN0dWRlbnQiLCJuaWNrbmFtZSI6InRlc3RzdHVkIiwiY2FtcHVzIjoiVGFzaGtlbnQiLCJ3YXZlIjoiVGVzdCIsImlzcyI6Imh0dHBzOi8vYXBwLjIxaWQudXoiLCJhdWQiOiIxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgwMDAwMDMwMCwianRpIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic2FuZGJveCI6dHJ1ZSwibGFuZyI6ImVuIiwic2NvcGVzIjpbIm9wZW5pZCJdfQ.emmJ4GNoMP0qYDGhUYcXbFENLPSdME570hOJ2Jt5Cw3r4Tsu1ECBubk-NQLJp2uu6uwl7Qaab4GDdJeTO4TIDQ",
+      "appId": "11111111-2222-3333-4444-555555555555",
+      "now": 1800000100,
+      "expect": "ok"
+    },
+    {
+      "name": "tampered claims",
+      "data": "eyJhbGciOiJFZERTQSIsImtpZCI6IlZrZGFwMVJqUjB3Q2hkOWQiLCJ0eXAiOiIyMWlkLWxhdW5jaCtqd3QifQ.eyJzdWIiOiJ0ZXN0LXN0dWRlbnQiLCJuaWNrbmFtZSI6Im90aGVyIiwiY2FtcHVzIjoiVGFzaGtlbnQiLCJ3YXZlIjoiVGVzdCIsImlzcyI6Imh0dHBzOi8vYXBwLjIxaWQudXoiLCJhdWQiOiIxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgwMDAwMDMwMCwianRpIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic2FuZGJveCI6dHJ1ZSwibGFuZyI6ImVuIiwic2NvcGVzIjpbIm9wZW5pZCJdfQ.emmJ4GNoMP0qYDGhUYcXbFENLPSdME570hOJ2Jt5Cw3r4Tsu1ECBubk-NQLJp2uu6uwl7Qaab4GDdJeTO4TIDQ",
+      "appId": "11111111-2222-3333-4444-555555555555",
+      "now": 1800000100,
+      "expect": "bad_signature"
+    },
+    {
+      "name": "another app",
+      "data": "eyJhbGciOiJFZERTQSIsImtpZCI6IlZrZGFwMVJqUjB3Q2hkOWQiLCJ0eXAiOiIyMWlkLWxhdW5jaCtqd3QifQ.eyJzdWIiOiJ0ZXN0LXN0dWRlbnQiLCJuaWNrbmFtZSI6InRlc3RzdHVkIiwiY2FtcHVzIjoiVGFzaGtlbnQiLCJ3YXZlIjoiVGVzdCIsImlzcyI6Imh0dHBzOi8vYXBwLjIxaWQudXoiLCJhdWQiOiIxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgwMDAwMDMwMCwianRpIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic2FuZGJveCI6dHJ1ZSwibGFuZyI6ImVuIiwic2NvcGVzIjpbIm9wZW5pZCJdfQ.emmJ4GNoMP0qYDGhUYcXbFENLPSdME570hOJ2Jt5Cw3r4Tsu1ECBubk-NQLJp2uu6uwl7Qaab4GDdJeTO4TIDQ",
+      "appId": "99999999-2222-3333-4444-555555555555",
+      "now": 1800000100,
+      "expect": "wrong_audience"
+    },
+    {
+      "name": "too late",
+      "data": "eyJhbGciOiJFZERTQSIsImtpZCI6IlZrZGFwMVJqUjB3Q2hkOWQiLCJ0eXAiOiIyMWlkLWxhdW5jaCtqd3QifQ.eyJzdWIiOiJ0ZXN0LXN0dWRlbnQiLCJuaWNrbmFtZSI6InRlc3RzdHVkIiwiY2FtcHVzIjoiVGFzaGtlbnQiLCJ3YXZlIjoiVGVzdCIsImlzcyI6Imh0dHBzOi8vYXBwLjIxaWQudXoiLCJhdWQiOiIxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgwMDAwMDMwMCwianRpIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic2FuZGJveCI6dHJ1ZSwibGFuZyI6ImVuIiwic2NvcGVzIjpbIm9wZW5pZCJdfQ.emmJ4GNoMP0qYDGhUYcXbFENLPSdME570hOJ2Jt5Cw3r4Tsu1ECBubk-NQLJp2uu6uwl7Qaab4GDdJeTO4TIDQ",
+      "appId": "11111111-2222-3333-4444-555555555555",
+      "now": 1800000400,
+      "expect": "expired"
+    }
+  ]
+}

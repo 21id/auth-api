@@ -1,0 +1,39 @@
+<!-- Безопасность и неполадки | Чек-лист перед публикацией, и что означает каждая ошибка. -->
+<section id="checklist">
+  <h2>Чек-лист безопасности</h2>
+  <ul class="checks">
+    <li>Определяйте студента только по проверенным данным запуска или <code>session()</code>, а не по значениям со страницы.</li>
+    <li>Ключом берите <code>sub</code>: никнейм может измениться.</li>
+    <li>Проверяйте права на каждом маршруте <code>/api/</code>: вызвать их может кто угодно.</li>
+    <li>Подставляйте значения в SQL через <code>?</code>; не собирайте SQL из ввода.</li>
+    <li>Чужой текст показывайте через <code>textContent</code> или санитайзер.</li>
+    <li>Ключи держите в секретах, а не в коде и статике; не пишите в логи данные запуска и токены.</li>
+    <li>Требуйте <code>x-21id-schedule</code> на маршрутах расписаний.</li>
+    <li>Просите минимум разрешений и удаляйте ненужные данные.</li>
+    <li>На своём сервере принимайте каждый <code>jti</code> один раз и проверяйте <code>aud</code>.</li>
+  </ul>
+</section>
+
+<section id="troubleshooting">
+  <h2>Неполадки</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Что видно</th><th>Что делать</th></tr></thead>
+    <tbody>
+      <tr><td><code>consent_required</code></td><td>Откройте приложение из 21ID и разрешите доступ.</td></tr>
+      <tr><td><code>invalid_launch</code></td><td>Данные запуска использованы дважды или старше 5 минут; перезагрузите приложение.</td></tr>
+      <tr><td><code>invalid_session</code></td><td>Сессия закончилась. <code>connect().fetch</code> войдёт снова.</td></tr>
+      <tr><td><code>insufficient_scope</code></td><td>Добавьте разрешение в портале (и в <code>21id.json</code> для <code>21id dev</code>). При прямом входе передайте его в <code>connect({ scope })</code>.</td></tr>
+      <tr><td><code>school21_limited</code>, <code>rate_limited</code></td><td>Подождите <code>retry_after</code> секунд и кэшируйте.</td></tr>
+      <tr><td><code>428</code> при deploy, rollback или секретах</td><td>Вход старше 30 минут: <code>21id login</code>.</td></tr>
+      <tr><td><code>sandbox</code></td><td>Сообщения работают после публикации приложения.</td></tr>
+      <tr><td><code>busy</code>, <code>timeout</code>, <code>app_failed</code></td><td>Смотрите <code>21id logs</code>; сокращайте запросы.</td></tr>
+      <tr><td><code>db_timeout</code>, <code>sql_error</code>, <code>result_too_large</code>, <code>quota_exceeded</code></td><td>См. <a href="mini-data.html#database">лимиты базы</a>.</td></tr>
+      <tr><td><code>not_logged_in</code>, <code>session_expired</code></td><td><code>21id login</code></td></tr>
+      <tr><td><code>not_linked</code>, <code>no_project</code></td><td><code>21id link</code> или перейдите в папку проекта.</td></tr>
+      <tr><td><code>bare_import</code>, <code>version_required</code></td><td>Импортируйте из <code>https://esm.sh/name@x.y.z</code>.</td></tr>
+      <tr><td><code>lock_mismatch</code></td><td>Проверьте изменение и запустите с <code>--update-lock</code>.</td></tr>
+      <tr><td>Пустой фрейм</td><td>Страница должна вызвать <code>connect()</code> или <code>launch()</code> и не запрещать показ во фрейме для <code>%%appUrl%%</code>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Хранятся последние 10 МБ логов не дольше 7 дней; строка обрезается на 8 КБ.</p>
+</section>

@@ -1,0 +1,88 @@
+<!-- Data, APIs and schedules | SQLite, KV, npm packages, 21ID and School 21 data, cron and secrets. -->
+<section id="database">
+  <h2>SQLite database</h2>
+  <p>One private database per app, reached only through <code>db</code>. It survives deploys and rollbacks.</p>
+  <ul>
+    <li>One statement per query, always with <code>?</code> parameters. <code>db.batch</code> runs up to 100 statements in one transaction.</li>
+    <li><code>db.migrate</code> applies each migration id once, in order; a migration may hold several statements.</li>
+    <li>Refused: <code>ATTACH</code>, <code>DETACH</code>, <code>PRAGMA</code>, your own <code>BEGIN</code>/<code>COMMIT</code>/<code>SAVEPOINT</code>, <code>load_extension</code>.</li>
+    <li>50 MB; 2 seconds per call; 5000 rows and 5 MB per result; 100 000 characters of SQL; 999 parameters.</li>
+  </ul>
+</section>
+
+<section id="kv">
+  <h2>KV cache</h2>
+  <p>JSON values with an optional lifetime in seconds.</p>
+  <ul>
+    <li>Key 1–512 characters, value up to 1 MB, 10 MB in total.</li>
+    <li><code>kv.list</code> returns up to 1000 keys (100 by default).</li>
+  </ul>
+</section>
+
+<section id="packages">
+  <h2>npm packages through esm.sh</h2>
+  <p>Import by URL with an exact version. The CLI downloads at build time, records a hash in <code>21id.lock.json</code> and bundles the code: nothing is downloaded at run time.</p>
+  <pre><code>import { z } from "https://esm.sh/zod@3.24.1";</code></pre>
+  <p>Commit the lock file. If a module changes, the build stops; accept the change deliberately with <code>21id build --update-lock</code>. Bare imports other than <code>@21id/app</code> and <code>node:</code> or <code>bun:</code> modules are refused.</p>
+</section>
+
+<section id="api21">
+  <h2>21ID methods</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Method</th><th>Permission</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td><code>me</code></td><td><code>openid</code></td><td>The claims of the student</td></tr>
+      <tr><td><code>contacts</code></td><td><code>contacts:read</code></td><td><code>{ telegram, phone, other, sharing }</code></td></tr>
+      <tr><td><code>communities</code></td><td><code>communities:read</code></td><td><code>{ items: [{ id, title }] }</code></td></tr>
+      <tr><td><code>card</code></td><td><code>card:read</code></td><td><code>{ card: { student_id, document, issued_at } | null }</code></td></tr>
+      <tr><td><code>directory.search</code></td><td><code>directory:read</code></td><td>Params <code>q, campus, wave, tribe, parallel, after, limit</code> (up to 50). <code>{ items: [{ nickname, photo_url, campus, wave, parallel, tribe }], next }</code>. One call a second per student.</td></tr>
+      <tr><td><code>messages.send</code></td><td><code>messages:send</code></td><td>Params <code>template_id, recipient, values, idempotency_key</code>. <code>{ id, status: "accepted" }</code>. Only for listed apps, with approved <a href="index.html#messages">message templates</a> and their limits.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="school21">
+  <h2>School 21 API</h2>
+  <p>Answers are passed through as School 21 sends them, and 21ID does not cache them. With <code>school:read</code> an app reads <strong>only the current student</strong>:</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Method</th><th>Parameters</th></tr></thead>
+    <tbody>
+      <tr><td><code>profile</code>, <code>points</code>, <code>skills</code>, <code>coalition</code>, <code>badges</code></td><td>none</td></tr>
+      <tr><td><code>projects</code></td><td><code>limit</code> (1–1000, default 50), <code>offset</code>, <code>status</code>: <code>ASSIGNED</code>, <code>REGISTERED</code>, <code>IN_PROGRESS</code>, <code>ACCEPTED</code>, <code>FAILED</code></td></tr>
+      <tr><td><code>xpHistory</code></td><td><code>limit</code>, <code>offset</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>With the administrator-granted <code>school:students:read</code>, for the listed app only, also for any student and without a session (pass <code>null</code>):</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Method</th><th>Parameters</th></tr></thead>
+    <tbody>
+      <tr><td><code>campuses</code>, <code>projects.graph</code></td><td>none</td></tr>
+      <tr><td><code>campusStudents</code></td><td><code>campusId</code>, <code>limit</code>, <code>offset</code></td></tr>
+      <tr><td><code>student</code>, <code>studentPoints</code>, <code>studentCoalition</code></td><td><code>login</code></td></tr>
+      <tr><td><code>studentProjects</code></td><td><code>login</code>, <code>limit</code>, <code>offset</code>, <code>status</code></td></tr>
+      <tr><td><code>studentXpHistory</code></td><td><code>login</code>, <code>limit</code>, <code>offset</code></td></tr>
+      <tr><td><code>project</code></td><td><code>projectId</code></td></tr>
+    </tbody>
+  </table></div>
+  <h3>Limits and logs</h3>
+  <ul>
+    <li>1 request a second per app, 3 a second for all apps together, 5000 a day per app (50 000 with <code>school:students:read</code>).</li>
+    <li>Over the limit: <code>429 school21_limited</code> with <code>retry_after</code> in seconds. Cache answers in <code>kv</code> and spread background work out.</li>
+    <li>Every call is logged: method, status and duration, never the data. See <code>21id api-logs</code> or the portal; records are kept 30 days.</li>
+  </ul>
+</section>
+
+<section id="schedules">
+  <h2>Schedules</h2>
+  <pre><code>"schedules": [{ "cron": "*/15 * * * *", "path": "/api/sync" }]</code></pre>
+  <p>Five-field cron in UTC, at most 5 entries, once a minute at most. The host sends <code>POST</code> to your path with the header <code>x-21id-schedule</code>; clients cannot forge it, so check it. A run has 60 seconds and does not overlap itself. There is no student session in a schedule.</p>
+  <pre><code>if (url.pathname === "/api/sync" &amp;&amp; request.headers.has("x-21id-schedule")) { /* … */ }</code></pre>
+</section>
+
+<section id="secrets">
+  <h2>Secrets</h2>
+  <pre><code>21id secrets set API_KEY     # reads the value from stdin
+21id secrets list            # names only
+21id secrets rm API_KEY</code></pre>
+  <p>Up to 32 secrets of 4 KB, encrypted on the host, given to the server as environment variables; a change restarts the app. Names use <code>A-Z</code>, digits and <code>_</code>; <code>TWENTYONE_</code>, <code>BUN_</code>, <code>NODE_</code>, <code>*_PROXY</code>, <code>PATH</code> and <code>HOME</code> are reserved. Never put a secret in <code>public/</code>.</p>
+</section>

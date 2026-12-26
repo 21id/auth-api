@@ -1,0 +1,67 @@
+<!-- Справочник SDK | @21id/app: браузерная и серверная части мини-приложения. -->
+<section id="client">
+  <h2>Браузер: <code>@21id/app/client</code></h2>
+  <pre><code>import { connect, launch, theme, close, openLink, signIn } from "@21id/app/client";</code></pre>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Функция</th><th>Результат</th></tr></thead>
+    <tbody>
+      <tr><td><code>connect({ scope? })</code></td><td>Входит обоими способами и возвращает <code>{ user, fetch }</code> или <code>null</code>, пока браузер уходит на вход. <code>fetch</code> обращается только к вашему origin с сессией и при 401 входит ещё раз. Нужен <code>handleSession</code> на сервере.</td></tr>
+      <tr><td><code>launch({ timeout? })</code></td><td><code>{ data, theme, lang, safeArea }</code> внутри 21ID, иначе <code>null</code> (ожидание по умолчанию 3000 мс)</td></tr>
+      <tr><td><code>theme()</code></td><td><code>"light"</code> или <code>"dark"</code></td></tr>
+      <tr><td><code>close()</code></td><td>Закрыть окно приложения</td></tr>
+      <tr><td><code>openLink(url)</code></td><td>Открыть HTTPS-ссылку</td></tr>
+      <tr><td><code>signIn({ clientId, redirectUri?, scope?, issuer? })</code></td><td>Вход через 21ID с PKCE; после возврата <code>{ accessToken, idToken? }</code></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="server">
+  <h2>Сервер: сессии и данные запуска</h2>
+  <pre><code>import { handleSession, session, verifyLaunch } from "@21id/app/server";</code></pre>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Функция</th><th>Результат</th></tr></thead>
+    <tbody>
+      <tr><td><code>handleSession(request)</code></td><td>Отвечает на <code>/api/21id/session</code>, для остальных запросов возвращает <code>null</code>. Вызывайте первой.</td></tr>
+      <tr><td><code>session(request)</code></td><td><code>{ token, user }</code> или <code>null</code>. Проверяется в 21ID, поэтому отзыв действует сразу. Сессия живёт 12 часов.</td></tr>
+      <tr><td><code>verifyLaunch(data, options?)</code></td><td>Claims или исключение <code>LaunchError</code> с <code>code</code>. Параметры: <code>appId</code>, <code>issuer</code>, <code>keysUrl</code>, <code>keys</code>, <code>now</code>, <code>fetch</code>. Работает на любом сервере.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="storage">
+  <h2>Сервер: база, кэш, секреты, логи</h2>
+  <pre><code>import { db, kv, secrets, log } from "@21id/app/server";
+
+await db.migrate([{ id: "001_scores", sql: "CREATE TABLE scores (sub TEXT PRIMARY KEY, points INTEGER)" }]);
+const { rows, changes, lastInsertRowid } = await db.query("SELECT points FROM scores WHERE sub = ?", [sub]);
+await db.batch([
+  { sql: "INSERT OR IGNORE INTO scores VALUES (?, 0)", params: [sub] },
+  { sql: "UPDATE scores SET points = points + 1 WHERE sub = ?", params: [sub] },
+]);
+
+await kv.set("leader", { sub }, { ttl: 60 });
+await kv.get("leader");
+await kv.list({ prefix: "lead", limit: 100 });   // { keys, cursor }; pass cursor as `after`
+await kv.delete("leader");
+
+secrets.get("API_KEY");       // undefined when not set
+secrets.require("API_KEY");   // throws when not set
+log.info("saved", sub);       // shown by `21id logs`</code></pre>
+</section>
+
+<section id="calls">
+  <h2>Сервер: 21ID и School 21</h2>
+  <pre><code>import { api21, school21, RpcError } from "@21id/app/server";
+
+const contacts = await api21("contacts", me);
+const projects = await school21("projects", me, { status: "IN_PROGRESS", limit: 20 });
+
+try {
+  await school21("points", me);
+} catch (error) {
+  if (error instanceof RpcError && error.code === "school21_limited") {
+    // wait error.retryAfter seconds
+  } else throw error;
+}</code></pre>
+  <p>Методы и разрешения: <a href="mini-data.html#api21">21ID</a>, <a href="mini-data.html#school21">School 21</a>. У <code>RpcError</code> есть <code>code</code>, <code>message</code>, <code>status</code> и <code>retryAfter</code>.</p>
+</section>

@@ -1,0 +1,79 @@
+<!-- Hosting, domains and review | Where your app runs, how versions work and what an administrator checks. -->
+<section id="choice">
+  <h2>External address or 21ID hosting</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th>External URL</th><th>21ID hosting</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Address</th><td>Your HTTPS URL (not on <code>21id.uz</code> or <code>21app.uz</code>)</td><td><code>&lt;slug&gt;.21app.uz</code> and custom domains</td></tr>
+      <tr><th scope="row">Server</th><td>Any language</td><td>Bun, one bundled file</td></tr>
+      <tr><th scope="row">Launch data</th><td>Verify it yourself</td><td>SDK does it</td></tr>
+      <tr><th scope="row">Database, KV, secrets, schedules</th><td>Yours</td><td>Included</td></tr>
+      <tr><th scope="row">School 21 and 21ID gateway</th><td>Use the <a href="reference.html">public API</a> with OAuth</td><td><code>school21()</code> and <code>api21()</code></td></tr>
+    </tbody>
+  </table></div>
+  <p>Set the choice in the portal under your app's mini-app settings: the address or slug, the permissions, and one reason (up to 300 characters) for each permission except <code>openid</code> and <code>profile</code>. Short names <code>api</code>, <code>app</code>, <code>www</code>, <code>deploy</code> and similar are reserved.</p>
+</section>
+
+<section id="deploy">
+  <h2>Versions and rollback</h2>
+  <p><code>21id deploy</code> builds and uploads; the new version is live at once, even for a listed app. The last 5 versions are kept: <code>21id rollback</code> returns to the previous one, <code>21id rollback 3</code> to version 3.</p>
+  <div class="table-wrap"><table>
+    <tbody>
+      <tr><th scope="row">Upload archive</th><td>25 MB</td></tr>
+      <tr><th scope="row">Static files</th><td>20 MB, 500 files</td></tr>
+      <tr><th scope="row">Server bundle</th><td>2 MB</td></tr>
+    </tbody>
+  </table></div>
+  <p>A path that matches no file gets <code>index.html</code> when the browser asks for a page. HTML is revalidated every time; other files are cached for 5 minutes.</p>
+</section>
+
+<section id="runtime">
+  <h2>Where the server runs</h2>
+  <ul>
+    <li>A gVisor container with 128 MB memory, a quarter of a CPU, 64 processes, a read-only file system and 16 MB of <code>/tmp</code>. Keep data in <code>db</code> or <code>kv</code>, not in files or memory.</li>
+    <li>It starts on the first request and stops after 5 idle minutes. At most 5 apps run at once on the server; when all are busy, a request gets <code>503 busy</code>.</li>
+    <li>Only <code>/api/*</code> (and schedules) reach your server. A request may be 1 MB, a response 5 MB, and it must finish in 10 seconds. 20 requests may be in flight per app.</li>
+    <li>60 requests a minute per session or, without one, per address.</li>
+    <li>Cookies with a <code>Domain</code> attribute are removed. Paths under <code>/_21id/</code> are reserved.</li>
+    <li>Outbound HTTP and HTTPS (ports 80 and 443) go through a proxy: public addresses only, 120 connections and 50 MB a minute. <code>fetch</code> uses it automatically.</li>
+  </ul>
+</section>
+
+<section id="domains">
+  <h2>Custom domains</h2>
+  <p>Up to 5 per hosted app. Add one in the portal or with the CLI, create the records, then verify.</p>
+  <pre><code>21id domains add play.example.com
+21id domains verify play.example.com</code></pre>
+  <p>A subdomain:</p>
+  <pre><code>TXT    _21id.play.example.com    21id-verify=&lt;token shown by 21ID&gt;
+CNAME  play.example.com          my-app.21app.uz</code></pre>
+  <p>A root domain cannot have a CNAME: use the A records that 21ID shows.</p>
+  <pre><code>TXT  _21id.example.com    21id-verify=&lt;token shown by 21ID&gt;
+A    example.com          &lt;address shown by 21ID&gt;</code></pre>
+  <ul>
+    <li>The certificate is issued automatically on the first visit after verification.</li>
+    <li>Records are checked every day. A domain that fails for 7 days is removed; so is a claim never proven within 7 days.</li>
+    <li><code>21id.uz</code>, <code>21app.uz</code>, <code>21-school.*</code> and public suffixes are refused.</li>
+    <li>Direct sign-in works on the one address registered as redirect URI, see <a href="mini-launch.html#direct">Visits on your own domain</a>.</li>
+  </ul>
+</section>
+
+<section id="review">
+  <h2>Review</h2>
+  <ol class="flow">
+    <li>Draft</li><li>Pending</li><li>Approved or rejected</li>
+  </ol>
+  <ul>
+    <li>The app registration itself must be approved before its mini-app can be.</li>
+    <li>Edits of an approved mini-app (address, slug, permissions, reasons) wait for review while students keep the live version. Changing the address or source drops an administrator grant and ends sessions.</li>
+    <li>Code deploys are not reviewed: you are responsible for every version you publish.</li>
+    <li>An administrator can reject with a reason, hide a listed app at any time and set the order of the catalogue. Students can report an app from its window.</li>
+  </ul>
+  <p>Before submitting, make sure that:</p>
+  <ul>
+    <li>the name and description say what the app really does;</li>
+    <li>every permission is used and its reason is true;</li>
+    <li>the app never asks for a password or a 21ID, Telegram or School 21 code, and does not imitate the 21ID sign-in page;</li>
+    <li>it works on a phone, in light and dark, and shows errors instead of a blank page.</li>
+  </ul>
+</section>

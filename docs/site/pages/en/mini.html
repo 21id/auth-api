@@ -1,0 +1,115 @@
+<!-- Mini-apps | Run your app inside 21ID: hosted on <slug>.21app.uz or on your own server. -->
+<section id="overview">
+  <h2>Overview</h2>
+  <p>A mini-app is a web page that students open inside 21ID, full screen. 21ID tells your app who the student is with a signed message, so there is no sign-in form. Each registered app can have one mini-app. An administrator reviews it before students see it in the catalogue.</p>
+  <ul class="cards">
+    <li><strong>No login screen</strong><span>Nickname, campus and wave arrive with the launch.</span></li>
+    <li><strong>Hosting included</strong><span>Static files, a Bun server, SQLite and a KV cache at <code>&lt;slug&gt;.21app.uz</code>.</span></li>
+    <li><strong>Or your own server</strong><span>Keep your stack and verify the launch data yourself.</span></li>
+    <li><strong>School 21 data</strong><span>The current student's data, after they allow it.</span></li>
+  </ul>
+  <div class="diagram" role="img" aria-label="21ID opens your app in a frame. The app's static files and server run on the app host, which calls 21ID and School 21 for it.">
+    <div class="node"><strong>21ID</strong><span>app.21id.uz: launch, consent, review</span></div>
+    <div class="arrow">signed launch data</div>
+    <div class="node node-you"><strong>Your app</strong><span>page in a frame + <code>/api/*</code> server</span></div>
+    <div class="arrow">db, kv, api calls</div>
+    <div class="node"><strong>App host</strong><span>SQLite, KV, gateway to 21ID and School 21</span></div>
+  </div>
+</section>
+
+<section id="quickstart">
+  <h2>Five-minute start</h2>
+  <p>You need <a href="https://bun.sh">Bun</a> 1.4.5 or newer and a 21ID account.</p>
+  <ol class="steps">
+    <li><strong>Register an app</strong> in the <a href="%%appUrl%%/">21ID portal</a>. In its mini-app settings choose <em>21ID hosting</em> and pick a short name (slug).</li>
+    <li><strong>Install the CLI and create a project.</strong>
+      <pre><code>git clone https://github.com/21id/serverless
+cd serverless
+bun install
+(cd packages/cli &amp;&amp; bun link)
+cd ..
+21id init my-app
+cd my-app
+bun install</code></pre>
+      <p><code>21id-cli</code> and <code>@21id/app</code> are not on npm yet: install the CLI from the repository. <code>21id init</code> copies the SDK into <code>vendor/21id-app</code>, so commit that folder.</p></li>
+    <li><strong>Run it locally.</strong> <code>21id dev</code> opens a local portal with a made-up student, a real SQLite database and KV store.
+      <pre><code>21id dev</code></pre></li>
+    <li><strong>Sign in and link</strong> the folder to your app.
+      <pre><code>21id login
+21id link</code></pre></li>
+    <li><strong>Publish.</strong>
+      <pre><code>21id deploy
+21id logs --follow</code></pre></li>
+    <li><strong>Submit for review</strong> in the portal. Until it is approved, only you, your managers and invited testers can open it.</li>
+  </ol>
+</section>
+
+<section id="structure">
+  <h2>Project layout</h2>
+  <pre><code>my-app/
+  21id.json        app settings
+  public/          static files (index.html, main.ts, …)
+  src/server.ts    optional server: export default { fetch(request) }
+  vendor/21id-app  the SDK, copied by `21id init` (commit it)
+  21id.lock.json   hashes of esm.sh modules (created by build)
+  .env             local secrets for `21id dev` (never deployed, keep out of git)</code></pre>
+  <pre><code>{
+  "appId": "00000000-0000-0000-0000-000000000000",
+  "slug": "my-app",
+  "public": "public",
+  "server": "src/server.ts",
+  "build": "bun run build",
+  "schedules": [{ "cron": "0 3 * * *", "path": "/api/nightly" }],
+  "scopes": ["school:read"]
+}</code></pre>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>appId</code></th><td>Your 21ID app. <code>21id link</code> writes it.</td></tr>
+      <tr><th scope="row"><code>slug</code></th><td>3–40 lowercase letters, digits or hyphens.</td></tr>
+      <tr><th scope="row"><code>public</code></th><td>Folder of static files. Required.</td></tr>
+      <tr><th scope="row"><code>server</code></th><td>Server entry file. Optional.</td></tr>
+      <tr><th scope="row"><code>build</code></th><td>Your own build command. Without it the CLI compiles the HTML entry points and their scripts itself.</td></tr>
+      <tr><th scope="row"><code>schedules</code></th><td>Up to 5 cron entries, see <a href="mini-data.html#schedules">Schedules</a>.</td></tr>
+      <tr><th scope="row"><code>scopes</code></th><td>Used by <code>21id dev</code> only. The permissions students grant are the ones set in the portal.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="hello">
+  <h2>The hello example, explained</h2>
+  <p><code>examples/hello</code> in the serverless repository shows the student's level and a shared wall of notes. It asks for <code>school:read</code>.</p>
+  <h3>Server: sign-in, then your routes</h3>
+  <pre><code>import { db, handleSession, kv, school21, session } from "@21id/app/server";
+
+export default {
+  async fetch(request: Request): Promise&lt;Response&gt; {
+    const signIn = await handleSession(request);   // answers /api/21id/session
+    if (signIn) return signIn;
+
+    const me = await session(request);             // checked with 21ID on every call
+    if (!me) return Response.json({ error: "Sign in first" }, { status: 401 });
+
+    // School 21 is limited, so cache the profile for ten minutes.
+    const key = `profile:${me.user.sub}`;
+    let profile = await kv.get(key);
+    if (!profile) {
+      profile = await school21("profile", me);
+      await kv.set(key, profile, { ttl: 600 });
+    }
+    const { rows } = await db.query("SELECT nickname, text FROM notes ORDER BY id DESC LIMIT 30");
+    return Response.json({ profile, notes: rows });
+  },
+};</code></pre>
+  <p>The full file also creates the table with <code>db.migrate</code>, keeps only the fields it shows and survives a busy School 21.</p>
+  <h3>Page: connect, then fetch your own API</h3>
+  <pre><code>import { connect, theme } from "@21id/app/client";
+
+const app = await connect({ scope: "openid profile school:read" });
+if (app) {
+  document.documentElement.dataset.theme = theme();
+  document.querySelector("h1").textContent = `Hello, ${app.user.nickname}!`;
+  const home = await (await app.fetch("/api/home")).json();
+}</code></pre>
+  <p>Text written by other students is inserted with <code>textContent</code>, never as HTML.</p>
+</section>

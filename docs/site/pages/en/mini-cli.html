@@ -1,0 +1,43 @@
+<!-- CLI reference | Every command of 21id, its options and its output. -->
+<section id="install">
+  <h2>Install and sign in</h2>
+  <pre><code>git clone https://github.com/21id/serverless
+cd serverless &amp;&amp; bun install
+cd packages/cli &amp;&amp; bun link   # puts `21id` on your PATH
+21id login     # opens the browser with a short code
+21id whoami
+21id logout    # revokes the token</code></pre>
+  <p><code>21id-cli</code> and <code>@21id/app</code> are not on npm yet, so install them from the repository. In a project, <code>21id init</code> copies the SDK into <code>vendor/21id-app</code>: run <code>bun install</code> and commit the folder.</p>
+  <p><code>login</code> uses the OAuth device flow of the built-in public client <code>21id-cli</code> with scopes <code>openid profile offline_access apps:manage</code>. The page shows where the request came from: <strong>never approve a code somebody else sent you</strong>. The token is stored in <code>~/.config/21id/token.json</code> with mode 0600. <code>deploy</code>, <code>rollback</code> and changing secrets need a sign-in from the last 30 minutes: otherwise the server answers <code>428</code> and the CLI asks you to sign in again.</p>
+</section>
+
+<section id="commands">
+  <h2>Commands</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>21id apps</code></td><td>List your 21ID apps</td></tr>
+      <tr><td><code>21id init [folder] [--slug s] [--app id]</code></td><td>Create a small working app. Never overwrites files.</td></tr>
+      <tr><td><code>21id link [app]</code></td><td>Connect the folder to a hosted app (id or slug)</td></tr>
+      <tr><td><code>21id dev [--port 4321]</code></td><td>Run locally with a fake student</td></tr>
+      <tr><td><code>21id build [--update-lock]</code></td><td>Build into <code>.21id/out</code></td></tr>
+      <tr><td><code>21id deploy [--update-lock]</code></td><td>Build and publish</td></tr>
+      <tr><td><code>21id rollback [version]</code></td><td>Serve an earlier version</td></tr>
+      <tr><td><code>21id logs [--follow]</code></td><td>Server and proxy logs</td></tr>
+      <tr><td><code>21id api-logs</code></td><td>21ID and School 21 calls the app made</td></tr>
+      <tr><td><code>21id secrets list | set &lt;NAME&gt; [value] | rm &lt;NAME&gt;</code></td><td>Server secrets</td></tr>
+      <tr><td><code>21id domains list | add &lt;domain&gt; | verify &lt;domain&gt; | rm &lt;domain&gt;</code></td><td>Custom domains</td></tr>
+      <tr><td><code>21id open</code></td><td>Open the app in the browser</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="options">
+  <h2>Options, scripts and local runs</h2>
+  <ul>
+    <li><code>--json</code> prints machine-readable output and never waits for a person. <code>--app &lt;id&gt;</code> overrides <code>21id.json</code>, <code>--dir &lt;folder&gt;</code> picks the project, <code>--no-open</code> does not open a browser, <code>--help</code> lists everything.</li>
+    <li>For another 21ID installation, sign in with <code>21id login --issuer &lt;url&gt; --api &lt;url&gt; --deploy &lt;url&gt;</code>. The addresses are saved with the token.</li>
+    <li>Exit code: 0 done, 1 failed, 2 wrong usage.</li>
+    <li><code>21id dev</code> serves the portal on the port you give and the app on the next one, rebuilds on change, reads secrets from <code>.env</code> and keeps data in <code>.21id/dev</code>. It never calls 21ID or School 21: answers are made up, and permissions come from <code>scopes</code> in <code>21id.json</code>.</li>
+  </ul>
+</section>

@@ -1,0 +1,92 @@
+<!-- Launch, consent and window | How 21ID opens a mini-app, what it sends and how to check it. -->
+<section id="flow">
+  <h2>What happens on launch</h2>
+  <ol class="seq">
+    <li><b>Student → 21ID</b><span>opens your app from the catalogue.</span></li>
+    <li><b>21ID → Student</b><span>shows the consent screen first, if your app asks for more than the basics and they have not allowed it.</span></li>
+    <li><b>21ID → Frame</b><span>loads your page.</span></li>
+    <li><b>Frame → 21ID</b><span><code>postMessage({ type: "21id:ready" })</code></span></li>
+    <li><b>21ID → Frame</b><span><code>{ type: "21id:launch", data, theme, lang, safeArea }</code></span></li>
+    <li><b>Page → Your server</b><span>sends <code>data</code>.</span></li>
+    <li><b>Your server</b><span>verifies it and starts a session.</span></li>
+  </ol>
+  <p>With the SDK, <code>connect()</code> in the page and <code>handleSession()</code> in the server do all of this.</p>
+</section>
+
+<section id="data">
+  <h2>Launch data</h2>
+  <p><code>data</code> is a compact JWS signed with Ed25519. Header: <code>{"alg":"EdDSA","kid":"…","typ":"21id-launch+jwt"}</code>. It lives 5 minutes and can be exchanged for a session only once.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Claim</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>iss</code></th><td><code>%%appUrl%%</code></td></tr>
+      <tr><th scope="row"><code>aud</code></th><td>Your app id</td></tr>
+      <tr><th scope="row"><code>sub</code></th><td>Stable student id, the same as in Sign in with 21ID</td></tr>
+      <tr><th scope="row"><code>nickname</code>, <code>campus</code>, <code>wave</code></th><td>Always sent</td></tr>
+      <tr><th scope="row"><code>iat</code>, <code>exp</code></th><td>Issued at, and <code>iat + 300</code></td></tr>
+      <tr><th scope="row"><code>jti</code></th><td>Unique launch id</td></tr>
+      <tr><th scope="row"><code>sandbox</code></th><td><code>true</code> when an owner, manager or tester opens an app that is not listed</td></tr>
+      <tr><th scope="row"><code>lang</code></th><td><code>en</code>, <code>ru</code>, <code>uz</code>, <code>uz_new</code> or <code>tg</code></td></tr>
+      <tr><th scope="row"><code>scopes</code></th><td>Permissions of this launch</td></tr>
+      <tr><th scope="row">other claims</th><td>For consented scopes: <code>name</code>, <code>surname</code>, <code>parallel</code>, <code>email</code>, <code>phone_number</code>, <code>telegram_id</code> and their aliases</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><p>Never trust anything the page decoded from <code>data</code>. Verify the signature on your server.</p></div>
+</section>
+
+<section id="verify">
+  <h2>Verify it</h2>
+  <p>Public keys: <code>%%appUrl%%/.well-known/21id-launch-keys.json</code> (JWKS). Check, in order: <code>alg</code> and <code>typ</code>, the key named by <code>kid</code>, the signature, <code>iss</code>, <code>aud</code>, <code>exp</code> and <code>iat</code> (30 s of clock skew), then that you have not seen <code>jti</code> before. Refetch the keys when you meet an unknown <code>kid</code>: keys rotate.</p>
+  <h3>Bun, with the SDK</h3>
+  <pre><code>%%snippet_verify_ts%%</code></pre>
+  <h3>Node.js, no packages</h3>
+  <pre><code>%%snippet_verify_mjs%%</code></pre>
+  <h3>Python</h3>
+  <pre><code>%%snippet_verify_py%%</code></pre>
+</section>
+
+<section id="vectors">
+  <h2>Test vectors</h2>
+  <p>Produced by the same signing code 21ID uses, with a public test key. Pass <code>keys</code> and <code>now</code> from here to your verifier: each case must give the result in <code>expect</code>. The examples above pass all four.</p>
+  <pre><code>%%snippet_vectors_json%%</code></pre>
+</section>
+
+<section id="direct">
+  <h2>Visits on your own domain</h2>
+  <p>A student can also open <code>https://my-app.21app.uz</code> directly. There is no launch data then, so the app uses ordinary <a href="index.html#code">Sign in with 21ID</a>: <code>connect()</code> handles both cases.</p>
+  <ul>
+    <li>In the app's sign-in settings, register the exact address of the page as the redirect URI and its host as the domain. There is one redirect URI, so direct sign-in works on one address.</li>
+    <li>The production client id is your app id, and works after the app is approved.</li>
+    <li>Ask for extra permissions with <code>connect({ scope: "openid profile school:read" })</code>. The default is <code>openid profile</code>.</li>
+  </ul>
+</section>
+
+<section id="consent">
+  <h2>Consent</h2>
+  <ul>
+    <li>Nickname, campus and wave need no consent: an app with only those opens at once. <code>parallel</code> needs consent.</li>
+    <li>Anything else is listed with your reason for it. Nothing is granted until the student presses <em>Allow and open</em>.</li>
+    <li>Adding a permission asks everyone again. Students remove access under <em>Connected apps</em>, which ends their sessions at once.</li>
+    <li><code>school:students:read</code> is never requested by an app and never appears in this list: a 21ID administrator grants it to a named app.</li>
+  </ul>
+</section>
+
+<section id="window">
+  <h2>The app window</h2>
+  <p>The app opens full screen with a close button (×) at the top left, your app's name and host, reload and report buttons.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Message from your page</th><th>SDK</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td><code>21id:ready</code></td><td><code>launch()</code></td><td>21ID replies with <code>21id:launch</code></td></tr>
+      <tr><td><code>21id:refresh-launch</code></td><td>automatic in <code>connect()</code></td><td>New launch data</td></tr>
+      <tr><td><code>21id:close</code></td><td><code>close()</code></td><td>Closes the window</td></tr>
+      <tr><td><code>21id:open-link</code></td><td><code>openLink(url)</code></td><td>HTTPS only; the student is asked first</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>Frame: <code>sandbox="allow-scripts allow-same-origin allow-forms allow-popups"</code>, no device features (<code>allow=""</code>), no referrer.</li>
+    <li>If the page neither loads nor says it is ready within 20 seconds, the student sees an error with a retry button.</li>
+    <li>Use <code>theme()</code> and <code>safeArea</code> for light or dark and screen insets.</li>
+    <li>Both sides check the other's exact origin. If you post messages yourself, never use <code>"*"</code>.</li>
+  </ul>
+</section>
