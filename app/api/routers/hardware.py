@@ -126,6 +126,13 @@ class CardFinish(Input):
     response: Frame
 
 
+@portal.post("/methods")
+async def methods(request: Request) -> dict[str, bool]:
+    """Which factors students can use now; the sign-in page offers the same ones."""
+    settings = settings_of(request)
+    return {"passkey": True, "id_card": bool(settings.hardware_reader_token)}
+
+
 @portal.post("/passkey/{operation}/options")
 async def passkey_options(
     operation: PasskeyOperation, payload: Options, service: Service

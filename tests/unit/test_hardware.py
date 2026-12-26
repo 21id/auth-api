@@ -145,6 +145,8 @@ async def test_passkey_login_is_browser_bound_and_rechecks_revocation(world: Wor
     service = Hardware(store, world.users, world.audit, adapter)
     authenticator = TestAuthenticator()
     creation = await service.options("register", STUDENT.id, BINDING)
+    # The device lists the passkey under the nickname, so linked accounts can be told apart.
+    assert creation["publicKey"]["user"]["name"] == STUDENT.login
     assert creation["publicKey"]["authenticatorSelection"]["userVerification"] == "required"
     credential = authenticator.register(creation["publicKey"]["challenge"])
     registered = await service.passkey_finish(
@@ -187,11 +189,11 @@ async def test_passkey_login_is_browser_bound_and_rechecks_revocation(world: Wor
 def test_passkey_validates_origin_user_verification_subject_and_counter() -> None:
     adapter = PasskeyWebAuthn("localhost", ORIGIN)
     authenticator = TestAuthenticator()
-    options, state = adapter.options("register", STUDENT.id, [])
+    options, state = adapter.options("register", STUDENT.id, [], STUDENT.login)
     key = adapter.register(
         state, STUDENT.id, authenticator.register(options["publicKey"]["challenge"])
     )
-    options, state = adapter.options("login", None, [])
+    options, state = adapter.options("login", None, [], "")
     challenge = options["publicKey"]["challenge"]
     with pytest.raises(BindingError):
         adapter.authenticate(state, key, authenticator.sign(challenge, origin="https://else.test"))

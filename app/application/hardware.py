@@ -13,7 +13,7 @@ from app.domain.errors import (
 
 if TYPE_CHECKING:
     from app.domain.attempt import AuditLog
-    from app.domain.user import UserRepository
+    from app.domain.user import UserRepository, UserView
 
 PasskeyOperation = Literal["register", "login"]
 FactorMethod = Literal["passkey", "id_card"]
@@ -74,8 +74,11 @@ class HardwareRecords(Protocol):
 
 class WebAuthn(Protocol):
     def options(
-        self, operation: PasskeyOperation, subject: str | None, keys: list[Passkey]
-    ) -> tuple[dict[str, Any], dict[str, Any]]: ...
+        self, operation: PasskeyOperation, subject: str | None, keys: list[Passkey], name: str
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """`name` labels a new passkey in the device's list of accounts."""
+        ...
+
     def register(
         self, state: dict[str, Any], subject: str, credential: dict[str, Any]
     ) -> Passkey: ...
@@ -104,10 +107,11 @@ class Hardware:
     card_keys: CardKeys | None = None
     card_auth: CardAuthentication | None = None
 
-    async def verified(self, subject: str) -> None:
+    async def verified(self, subject: str) -> UserView:
         user = await self.users.get_by_id(subject)
         if not user or not user.is_verified:
             raise UserNotVerifiedError
+        return user
 
     async def issue(self, lifetime: int, **record: object) -> str:
         token = secrets.token_urlsafe(32)
@@ -121,14 +125,13 @@ class Hardware:
     ) -> dict[str, Any]:
         if operation == "register" and not subject:
             raise BindingError
-        if subject:
-            await self.verified(subject)
+        name = (await self.verified(subject)).login if subject else ""
         keys = await self.records.passkeys(subject) if subject else []
         if operation == "register" and len(keys) >= MAX_PASSKEYS:
             raise AttemptStateError
         if operation == "login" and subject and not keys:
             raise MethodUnavailableError
-        options, state = self.webauthn.options(operation, subject, keys)
+        options, state = self.webauthn.options(operation, subject, keys, name)
         token = await self.issue(
             CEREMONY_TTL,
             kind=operation,

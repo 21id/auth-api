@@ -38,6 +38,7 @@ Send `Authorization: Bearer <portal-token>` from the portal backend. The subject
 
 | Path under `/auth/hardware` | Request and response |
 | --- | --- |
+| `/methods` | `{}` returns `{passkey,id_card}`: which factors this deployment offers. |
 | `/passkey/register/options` | `{subject,binding}` returns `{ceremony,publicKey}`. Pass the options to browser WebAuthn registration. |
 | `/passkey/register/verify` | `{subject,binding,ceremony,label,credential}` where credential is the standard WebAuthn JSON. Returns `{subject,id}`. |
 | `/passkey/login/options` | `{binding,subject?}` returns `{ceremony,publicKey}`. Omit subject for discoverable passkeys. |

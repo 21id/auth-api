@@ -33,14 +33,14 @@ class PasskeyWebAuthn:
         )
 
     def options(
-        self, operation: PasskeyOperation, subject: str | None, keys: list[Passkey]
+        self, operation: PasskeyOperation, subject: str | None, keys: list[Passkey], name: str
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         known = [AttestedCredentialData(key.public_key) for key in keys]
         verification = UserVerificationRequirement.REQUIRED
         if operation == "register" and subject:
             creation, state = self._server.register_begin(
                 PublicKeyCredentialUserEntity(
-                    id=bytes.fromhex(subject), name=subject, display_name="21ID"
+                    id=bytes.fromhex(subject), name=name, display_name=name
                 ),
                 credentials=known,
                 resident_key_requirement=ResidentKeyRequirement.REQUIRED,
