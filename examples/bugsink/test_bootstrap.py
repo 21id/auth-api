@@ -39,7 +39,6 @@ def test_private_secrets_and_no_overwrite(tmp_path: Path) -> None:
     )
     for value in values.values():
         assert value.encode() not in result.stdout + result.stderr
-    # Constant OS executable and controlled local bootstrap script; no shell expansion.
     repeated = subprocess.run(  # noqa: S603
         ["/bin/sh", str(SCRIPT)], env=environment, capture_output=True, check=False
     )
@@ -55,7 +54,6 @@ def test_existing_file_symlink_is_not_overwritten(tmp_path: Path) -> None:
     target.write_bytes(original)
     file = directory / "bootstrap.env"
     file.symlink_to(target)
-    # Constant OS executable and controlled local bootstrap script; no shell expansion.
     result = subprocess.run(  # noqa: S603
         ["/bin/sh", str(SCRIPT)],
         env={**os.environ, "HOME": str(tmp_path)},
@@ -72,7 +70,6 @@ def test_symlinked_directory_does_not_receive_secrets(tmp_path: Path) -> None:
     target = tmp_path / "untrusted"
     target.mkdir()
     (tmp_path / ".config/21id-bugsink").symlink_to(target, target_is_directory=True)
-    # Constant OS executable and controlled local bootstrap script; no shell expansion.
     result = subprocess.run(  # noqa: S603
         ["/bin/sh", str(SCRIPT)],
         env={**os.environ, "HOME": str(tmp_path)},

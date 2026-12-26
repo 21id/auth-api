@@ -30,12 +30,6 @@ class ClientInfo:
         return value if isinstance(value, str) else ""
 
     @property
-    def tier(self) -> str:
-        """Trust tier from client metadata: "first-party", "trusted" or "" (unverified)."""
-        value = self.metadata.get("tier", "")
-        return value if value in {"first-party", "trusted"} else ""
-
-    @property
     def security_reviewed(self) -> bool:
         return self.metadata.get("security_reviewed") is True
 
