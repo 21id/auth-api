@@ -156,7 +156,7 @@ async def test_consent_badge_requires_explicit_security_review(
 async def test_auth_home_guides_visitors_without_challenge(client: AsyncClient) -> None:
     home = await client.get("/auth")
     assert home.status_code == 200
-    assert "https://docs.21id.uz/" in home.text
+    assert 'href="https://docs.21id.uz/"' in home.text
 
 
 async def test_consent_audits_coarse_device(client: AsyncClient, world: World) -> None:
