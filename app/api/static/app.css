@@ -28,7 +28,6 @@ input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid 
 input.code { font-family: var(--id21-font-mono); font-size: 1.3rem; letter-spacing: .3em; text-align: center; }
 .hint { margin-top: 6px; }
 form > .hint { text-align: left; }
-form > .link { margin-inline: auto; }
 
 button, .choice { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 12px; padding: 10px 14px; font: inherit; font-weight: 700; color: var(--id21-text); background: var(--id21-raised); border: 1px solid var(--id21-line); border-radius: var(--id21-radius-control); cursor: pointer; text-decoration: none; transition: background-color var(--id21-fast) var(--id21-ease), border-color var(--id21-fast) var(--id21-ease), transform var(--id21-fast) var(--id21-ease); }
 button:hover:not(:disabled), .choice:hover { border-color: var(--id21-action); transform: translateY(-1px); }
@@ -38,7 +37,7 @@ button.primary { color: var(--id21-action-ink); background: var(--id21-action); 
 button.primary:hover:not(:disabled) { background: var(--id21-action-hover); border-color: var(--id21-action-hover); }
 button.danger { color: var(--id21-danger); background: var(--id21-danger-bg); border-color: var(--id21-danger-line); }
 button.danger:hover:not(:disabled) { border-color: var(--id21-danger); }
-button.link { width: auto; min-height: 32px; margin: 4px 0 0; padding: 0 8px; color: var(--id21-muted); background: none; border: 0; font-weight: 500; font-size: .875rem; text-decoration: underline; }
+button.link { width: auto; min-height: 32px; margin: 4px auto 0; padding: 0 8px; color: var(--id21-muted); background: none; border: 0; font-weight: 500; font-size: .875rem; text-decoration: underline; }
 [hidden] { display: none !important; }
 .icon { width: 20px; height: 20px; flex: none; }
 
