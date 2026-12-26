@@ -6,12 +6,12 @@
     const fill = rail.querySelector('.slide-fill')
     const controller = new AbortController()
     const options = { signal: controller.signal }
-    const max = () => Math.max(0, rail.clientWidth - knob.offsetWidth - 10)
+    const max = () => Math.max(0, rail.clientWidth - knob.offsetWidth - 8)
     let gesture = null, suppress = false, timer
     function reset() {
       gesture = null
       rail.classList.remove('dragging', 'done')
-      knob.style.left = '5px'
+      knob.style.left = '4px'
       fill.style.width = knob.offsetWidth + 'px'
     }
     knob.addEventListener('pointerdown', e => {
@@ -26,7 +26,7 @@
       const delta = e.clientX - gesture.x
       suppress ||= Math.abs(delta) > 4
       const offset = Math.max(0, Math.min(max(), delta))
-      knob.style.left = 5 + offset + 'px'
+      knob.style.left = 4 + offset + 'px'
       fill.style.width = knob.offsetWidth + offset + 'px'
     }, options)
     knob.addEventListener('pointerup', e => {
