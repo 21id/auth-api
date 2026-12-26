@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from app.application.claims import DOCS_ONLY_SCOPES, AppProfile
+from app.application.claims import CLI_SCOPES, FIRST_PARTY_SCOPES, AppProfile
 from app.application.ports import ConsentChallenge, HydraClient, client_domain
 from app.domain.errors import (
     AttemptStateError,
@@ -58,6 +58,7 @@ class ConsentService:
         sandbox_access: SandboxAccess | None = None,
         actions: AppActions | None = None,
         docs_client_id: str = "21id-docs",
+        cli_client_id: str = "21id-cli",
     ) -> None:
         self._hydra = hydra
         self._users = users
@@ -68,6 +69,7 @@ class ConsentService:
         self._sandbox_access = sandbox_access
         self._actions = actions
         self._docs_client_id = docs_client_id
+        self._cli_client_id = cli_client_id
 
     async def scope_catalog(self) -> list[ScopeSpec]:
         """Built-in scopes plus approved cross-app actions."""
@@ -187,8 +189,10 @@ class ConsentService:
     ) -> dict[str, ScopeSpec]:
         """Narrow the requested scopes to the ones this client is registered for."""
         allowed = [s for s in requested if s in client.scopes]
-        if client.id != self._docs_client_id:
-            allowed = [s for s in allowed if s not in DOCS_ONLY_SCOPES]
+        if client.id == self._cli_client_id:
+            allowed = [s for s in allowed if s in CLI_SCOPES]
+        elif client.id != self._docs_client_id:
+            allowed = [s for s in allowed if s not in FIRST_PARTY_SCOPES]
         return await self._specs(allowed, sandbox=client.is_sandbox)
 
     async def _grant(
@@ -204,7 +208,14 @@ class ConsentService:
         user = await self._require_student(consent)
         specs = await self._client_specs(consent.client, requested)
         granted = [name for name, spec in specs.items() if spec.locked or name in selected]
-        remember = self._remember and "offline_access" in granted
+        # CLI consent is never remembered: every device sign-in must name what it opens,
+        # so a code sent by someone else cannot be approved silently.
+        first_party = consent.client.id in {self._docs_client_id, self._cli_client_id}
+        remember = (
+            self._remember
+            and "offline_access" in granted
+            and consent.client.id != self._cli_client_id
+        )
         url = await self._hydra.accept_consent(
             consent.challenge,
             grant_scope=granted,
@@ -213,9 +224,9 @@ class ConsentService:
             ),
             remember=remember,
             remember_for=self._remember_for if remember else 0,
-            # The documentation console only acts shortly after a real sign-in.
+            # The docs console and the CLI only act shortly after a real sign-in.
             access_token_claims={"auth_time": consent.auth_time}
-            if consent.client.id == self._docs_client_id and consent.auth_time
+            if first_party and consent.auth_time
             else None,
         )
         await self._audit.record(

@@ -6,7 +6,7 @@
 <label class="scope-option">
   <input type="checkbox" name="scope" value="{{ scope.name }}">
   <span class="scope-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3.5 8 3 3 6-6"/></svg></span>
-  <span>{{ label }}{% if scope.sensitive %} <b class="sensitive">{{ t("sensitive") }}</b>{% endif %}
+  <span>{{ label }}{% if scope.sensitive %} <b class="sensitive">{{ t("sensitive") }}</b>{% endif %}{% if scope.admin_granted %} <b class="sensitive">{{ t("admin_granted") }}</b>{% endif %}
     {% if scope.description(lang) %}<small>{{ scope.description(lang) }}</small>{% endif %}
     {% if app.reasons.get(scope.name) %}<small>{{ t("app_reason", reason=app.reasons[scope.name]) }}</small>{% endif %}</span>
 </label>

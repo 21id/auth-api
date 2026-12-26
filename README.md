@@ -62,7 +62,9 @@ See [`.env.example`](.env.example) for environment variables. Set `HYDRA_PUBLIC_
 - `TRUSTED_PROXIES`: CIDRs of the reverse proxies in front of the service. `X-Forwarded-For` is read only from them, and every limit and audit entry uses the resulting client IP. Required in staging and production: without it, everyone behind a proxy shares one address.
 - `GEOIP_DATABASE_PATH`: optional local city database (`.mmdb`) for the place shown with a sign-in request. No external lookups; without it the place is "location unknown".
 - `FACE_SIGNIN_ENABLED`, `DOCS_CLIENT_ID`: offer Face ID on the sign-in page; the only client that may ask for `apps:manage`.
-- Access tokens of the `DOCS_CLIENT_ID` client carry `auth_time` in the introspection `ext`: epoch seconds of the student's actual sign-in, not of the consent. A remembered or QR sign-in has none, so the console treats it as not recent; `prompt=login` produces a new value.
+- `CLI_CLIENT_ID`: built-in public client of 21ID CLI (device flow; `openid profile offline_access apps:manage` only, consent is asked every time). Create or update it on each deployment with `python -m app.register_cli`.
+- `HYDRA_INTERNAL_PUBLIC_URL`: Hydra public API as seen from this service. With it set, and the reverse proxy sending `<issuer>/oauth2/device/auth` here instead of Hydra, the device page shows the address and place of the device that asked for the code. Without the route the page shows only the warning.
+- Access tokens of the `DOCS_CLIENT_ID` and `CLI_CLIENT_ID` clients carry `auth_time` in the introspection `ext`: epoch seconds of the student's actual sign-in, not of the consent. A remembered or QR sign-in has none, so the console treats it as not recent; `prompt=login` produces a new value.
 
 See the [hardware authentication contract](docs/contracts/hardware-auth.md) for optional passkey and card settings, private routes, storage access, and reader integration.
 

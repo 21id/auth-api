@@ -11,8 +11,10 @@ if TYPE_CHECKING:
     from app.domain.user import UserView
 
 DEFAULT_LANGUAGE = "en"
-# Only the first-party documentation client may hold these scopes.
-DOCS_ONLY_SCOPES = frozenset({"apps:manage"})
+# Only the first-party documentation and CLI clients may hold these scopes.
+FIRST_PARTY_SCOPES = frozenset({"apps:manage"})
+# Everything 21ID CLI may ever be granted, whatever it is registered for.
+CLI_SCOPES = frozenset({"openid", "profile", "offline_access", "apps:manage"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +34,8 @@ class ScopeSpec:
     titles: Mapping[str, str] = field(default_factory=dict)
     descriptions: Mapping[str, str] = field(default_factory=dict)
     provider: Provider | None = None
+    # A 21ID administrator grants it to a named app; the app cannot ask for it itself.
+    admin_granted: bool = False
 
     def title(self, lang: str) -> str:
         return self.titles.get(lang) or self.titles.get(DEFAULT_LANGUAGE) or self.name
@@ -59,9 +63,17 @@ class AppProfile:
     reasons: Mapping[str, str] = field(default_factory=dict)
 
 
-def _builtin(name: str, *claims: str, locked: bool = False, sensitive: bool = False) -> ScopeSpec:
+def _builtin(
+    name: str,
+    *claims: str,
+    locked: bool = False,
+    sensitive: bool = False,
+    admin_granted: bool = False,
+) -> ScopeSpec:
     titles, descriptions = TEXTS[name]
-    return ScopeSpec(name, claims, locked, sensitive, titles, descriptions)
+    return ScopeSpec(
+        name, claims, locked, sensitive, titles, descriptions, admin_granted=admin_granted
+    )
 
 
 DEFAULT_CATALOG: dict[str, ScopeSpec] = {
@@ -88,6 +100,7 @@ DEFAULT_CATALOG: dict[str, ScopeSpec] = {
         _builtin("communities:read"),
         _builtin("card:read"),
         _builtin("school:read"),
+        _builtin("school:students:read", sensitive=True, admin_granted=True),
         _builtin("messages:send", sensitive=True),
         _builtin("apps:manage", sensitive=True),
     )

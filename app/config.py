@@ -61,6 +61,11 @@ class Settings(BaseSettings):
     face_signin_enabled: bool = False
     # OAuth client of the developer docs, the only one that may ask for apps:manage.
     docs_client_id: str = "21id-docs"
+    # Built-in public client of 21ID CLI (device flow); may also ask for apps:manage.
+    cli_client_id: str = "21id-cli"
+    # Hydra public API as reached from this service. Set it, and route
+    # /oauth2/device/auth here, to show on the device page who asked for a code.
+    hydra_internal_public_url: str = ""
 
     # Signs CSRF tokens and OTP hashes. Independent from the channel secret.
     session_secret: SecretStr = SecretStr(_DEV_SESSION_SECRET)

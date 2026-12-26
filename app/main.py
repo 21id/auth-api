@@ -20,6 +20,7 @@ from app.api.routers import (
     attempts,
     consent,
     device,
+    device_authorization,
     hardware,
     health,
     issuance_keys,
@@ -64,6 +65,7 @@ from app.infrastructure.mongo_hardware import MongoHardwareRecords
 from app.infrastructure.mongo_portal import MongoPortalRecords
 from app.infrastructure.mongo_scopes import MongoAppActions
 from app.infrastructure.redis_channel import RedisRequestPublisher, ResultsConsumer
+from app.infrastructure.redis_device import RedisDeviceRequests
 from app.infrastructure.redis_limiter import RedisAttemptLimiter
 from app.infrastructure.webauthn import PasskeyWebAuthn
 from app.logging import client_var, configure_logging, request_id_var
@@ -137,7 +139,9 @@ def build_services(
         sandbox_access=portal_records,
         actions=MongoAppActions(db),
         docs_client_id=settings.docs_client_id,
+        cli_client_id=settings.cli_client_id,
     )
+    limiter = RedisAttemptLimiter(redis, settings.rate_limits)
     login_service = LoginService(
         hydra=hydra,
         users=users,
@@ -146,7 +150,7 @@ def build_services(
         registry=registry,
         policy=policy,
         publisher=RedisRequestPublisher(redis, secret, settings.requests_stream),
-        limiter=RedisAttemptLimiter(redis, settings.rate_limits),
+        limiter=limiter,
         remember=settings.remember_login,
         remember_for=settings.remember_login_seconds,
         consent=consent_service,
@@ -154,7 +158,9 @@ def build_services(
     services = Services(
         login=login_service,
         consent=consent_service,
-        device=DeviceService(hydra=hydra, audit=audit),
+        device=DeviceService(
+            hydra=hydra, audit=audit, requests=RedisDeviceRequests(redis), limiter=limiter
+        ),
         logout=LogoutService(hydra=hydra),
     )
     portal_login = PortalLogin(
@@ -248,6 +254,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915
             app.state.hardware = hardware_service
             app.state.issuance_keys = _build_issuance_keys(settings, db, vault)
             app.state.services = services
+            app.state.hydra_public = (
+                httpx.AsyncClient(
+                    base_url=settings.hydra_internal_public_url,
+                    timeout=settings.hydra_timeout_seconds,
+                )
+                if settings.hydra_internal_public_url
+                else None
+            )
             app.state.mongo = mongo
             app.state.redis = redis
             task = _start_results_consumer(settings, redis, services, secret)
@@ -255,6 +269,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915
                 yield
             finally:
                 await _stop_results_consumer(task)
+                if app.state.hydra_public:
+                    await app.state.hydra_public.aclose()
                 await redis.aclose()
                 await mongo.close()
 
@@ -327,6 +343,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915
         logout.router,
     ):
         app.include_router(router, prefix="/auth")
+    app.include_router(device_authorization.router)
     return app
 
 

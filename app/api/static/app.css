@@ -83,3 +83,5 @@ button.choice { min-height:48px; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation:none; } }
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .sandbox { color:var(--warn); font-size:.9rem; margin:12px 0 0; }
+.device-origin strong { display: block; overflow-wrap: anywhere; }
+.device-warning { color: var(--warn); font-size: .95rem; }

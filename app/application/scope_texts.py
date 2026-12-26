@@ -181,18 +181,46 @@ TEXTS: dict[str, tuple[dict[str, str], dict[str, str]]] = {
     ),
     "school:read": (
         {
-            "en": "See your study data",
-            "ru": "Видеть данные об учёбе",
-            "uz": "O'qish ma'lumotlaringizni ko'rish",
-            "uz_new": "Öqiş ma'lumotlaringizni köriş",
-            "tg": "Дидани маълумоти таҳсил",
+            "en": "See your School 21 study data",
+            "ru": "Видеть ваши учебные данные School 21",
+            "uz": "School 21 dagi o'qish ma'lumotlaringizni ko'rish",
+            "uz_new": "School 21 dagi öqiş ma'lumotlaringizni köriş",
+            "tg": "Дидани маълумоти таҳсили шумо дар School 21",
         },
         {
-            "en": "Your School 21 study information.",
-            "ru": "Информация об учёбе в School 21.",
-            "uz": "School 21 dagi o'qish ma'lumotlari.",
-            "uz_new": "School 21 dagi öqiş ma'lumotlari.",
-            "tg": "Маълумот дар бораи таҳсил дар School 21.",
+            "en": "Profile, projects, points, XP history, skills, coalition and badges.",
+            "ru": "Профиль, проекты, поинты, история XP, навыки, коалиция и значки.",
+            "uz": "Profil, loyihalar, poyntlar, XP tarixi, ko'nikmalar, koalitsiya va nishonlar.",
+            "uz_new": "Profil, loyihalar, poyntlar, XP tarixi, könikmalar, koalitsiya va nişonlar.",
+            "tg": "Профил, лоиҳаҳо, поинтҳо, таърихи XP, малакаҳо, коалитсия ва нишонҳо.",
+        },
+    ),
+    "school:students:read": (
+        {
+            "en": "See study data of all students",
+            "ru": "Видеть учебные данные всех студентов",
+            "uz": "Barcha talabalarning o'qish ma'lumotlarini ko'rish",
+            "uz_new": "Barça talabalarning öqiş ma'lumotlarini köriş",
+            "tg": "Дидани маълумоти таҳсили ҳамаи донишҷӯён",
+        },
+        {
+            "en": (
+                "Campuses, students, their projects, points, XP "
+                "history and coalitions in School 21."
+            ),
+            "ru": "Кампусы, студенты, их проекты, поинты, история XP и коалиции в School 21.",
+            "uz": (
+                "School 21 dagi kampuslar, talabalar, ularning loyihalari, "
+                "poyntlari, XP tarixi va koalitsiyalari."
+            ),
+            "uz_new": (
+                "School 21 dagi kampuslar, talabalar, ularning loyihalari, "
+                "poyntlari, XP tarixi va koalitsiyalari."
+            ),
+            "tg": (
+                "Кампусҳо, донишҷӯён, лоиҳаҳо, поинтҳо, таърихи XP ва "
+                "коалитсияҳои онҳо дар School 21."
+            ),
         },
     ),
     "messages:send": (

@@ -80,6 +80,23 @@ def client_domain(request_url: str, client: ClientInfo) -> str:
     return urlsplit(redirect).hostname or ""
 
 
+@dataclass(frozen=True, slots=True)
+class DeviceRequest:
+    """The device that asked for a device-flow code."""
+
+    client_id: str
+    ip: str
+    device: str
+    city: str | None = None
+    country: str | None = None
+
+
+class DeviceRequests(Protocol):
+    async def put(self, user_code: str, request: DeviceRequest, ttl: int) -> None: ...
+
+    async def get(self, user_code: str) -> DeviceRequest | None: ...
+
+
 class HydraClient(Protocol):
     async def get_login(self, challenge: str) -> LoginChallenge: ...
 
