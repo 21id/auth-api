@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 21ID brand check. No dependencies. Usage: node check-brand.mjs [dir] [--config brand-check.json]
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -158,8 +158,9 @@ export function check(root, configPath = join(root, "brand-check.json")) {
       if (sha(readFileSync(path)) !== hashes["tokens.css"]) add("color", file, 1, "tokens.css differs from brand/tokens.css");
       continue;
     }
-    if (!CODE.test(name) || SKIP_FILES.test(name) || name === "check-brand.mjs" || statSync(path).size > 1_000_000) continue;
+    if (!CODE.test(name) || SKIP_FILES.test(name) || name === "check-brand.mjs") continue;
     const source = readFileSync(path, "utf8");
+    if (source.length > 1_000_000) continue;
     source.split("\n").forEach((line, i) => {
       for (const text of fontFindings(line)) add("font", file, i + 1, text);
       for (const text of colourFindings(line, allowed)) add("color", file, i + 1, text);
