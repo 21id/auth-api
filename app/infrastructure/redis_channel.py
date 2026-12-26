@@ -20,7 +20,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 STREAM_MAXLEN = 10_000
-READ_BLOCK_MS = 5_000
+# Below redis-py's 5 s socket timeout, or every idle read ends in an error and a pause.
+READ_BLOCK_MS = 2_000
 RETRY_DELAY_SECONDS = 1.0
 
 

@@ -3,11 +3,13 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
+from redis.asyncio import Redis
 
 from app.application.results import MAX_AGE_SECONDS, handle_result, parse_result
 from app.domain import signing
 from app.domain.attempt import RequestContext
 from app.domain.errors import InvalidSignatureError
+from app.infrastructure.redis_channel import READ_BLOCK_MS
 
 if TYPE_CHECKING:
     from tests.conftest import World
@@ -95,3 +97,9 @@ async def test_handle_result_drops_bad_and_applies_good(world: World) -> None:
     )
     assert await handle_result(world.login, SECRET, raw) is True
     assert world.attempts.items[flow.attempt.id].status.value == "locked"
+
+
+async def test_idle_result_read_ends_before_the_client_gives_up() -> None:
+    """A read that outlives the socket timeout fails every five seconds and pauses the consumer."""
+    connection = Redis.from_url("redis://localhost").connection_pool.make_connection()
+    assert connection.socket_timeout > READ_BLOCK_MS / 1000
