@@ -24,17 +24,17 @@ Equivalents: `mise run check|test|fmt|export-openapi`. CI fails on a stale `open
 ## Conventions
 
 - Errors: raise a `DomainError` subclass, map it in `app/api/problems.py` (RFC 9457 problem+json for JSON routes, `error.html` for pages).
-- Config only via `app/config.py` `Settings`; document each variable in `.env.example` and README.
+- Config only via `app/config.py` `Settings`; document each variable in `.env.example`.
 - The `user` collection belongs to the bot: read-only here. Never write to it.
 - The bot channel is frozen in `docs/contracts/bot-auth-channel.md`; change it only together with the bot. Signature = HMAC-SHA256 over canonical JSON (`sort_keys`, compact separators, `ensure_ascii=False`, `sig` excluded) in `app/domain/signing.py`.
-- UI text lives in `app/api/i18n.py` (en/ru/uz); no inline scripts/styles (CSP).
+- UI text lives in `app/api/i18n.py` (en) and its sibling modules (ru, uz, uz_new, tg); no inline scripts/styles (CSP).
 - POST forms must depend on `require_csrf`.
+- Permissions are defined once in `app/application/claims.py`; consent, claims and `GET /auth/scopes` read them. A new one needs its texts in `app/application/scope_texts.py`.
 - Tests use `tests/fakes.py` and the `world`/`client` fixtures. Cover new behaviour with unit tests.
 - Ruff `select = ALL`; add a targeted `# noqa: CODE` with reason only when unavoidable.
 
-## Adding an auth method (e.g. `face`, `id_card`)
+## Adding an auth method
 
-Not implemented now. To add one, with no placeholder classes in the meantime:
 1. Implement `AuthMethod` (`app/domain/methods.py`): `id`, `amr`, `acr`, `available(user)`, `start(ctx)`, `finish(attempt, response, now)`. If it needs the bot, emit an `OutboundRequest` and extend the channel contract with the bot first.
 2. Register the instance in `MethodRegistry` in `build_services` (`app/main.py`).
 3. Add its id to `FlowPolicy.primary` or `FlowPolicy.fallbacks` (`app/domain/policy.py`), and add `fb_<id>` / failure texts to `app/api/i18n.py`.

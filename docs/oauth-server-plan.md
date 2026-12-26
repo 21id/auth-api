@@ -2,8 +2,7 @@
 
 > Superseded by [`execution-plan.md`](./execution-plan.md) where they differ. §7 (Face ID) and §8 (NFC) are deferred; content kept as reference for future auth-method plugins.
 
-Status: draft for review · 2026-11-12 · owner: auth-api
-delivery_mode: standard
+Status: carried out, kept as history · 2026-11-12 · owner: auth-api
 
 Sources: [RFC 9700 OAuth 2.0 Security BCP](https://www.rfc-editor.org/rfc/rfc9700),
 [Google OAuth best practices](https://developers.google.com/identity/protocols/oauth2/resources/best-practices),

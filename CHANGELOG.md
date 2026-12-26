@@ -4,13 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
-### Changed
-- Sign-in, consent and device pages use the 21ID brand: official logo, light and dark themes with a switch.
-
 ### Added
 - Built-in `21id-cli` client (device flow, `apps:manage`, consent asked every time), registered with `python -m app.register_cli`; the device page warns about codes sent by others and, with the device endpoint relayed, shows where the request came from.
 - Permissions `school:students:read` (granted by an administrator) and a fuller `school:read` description.
-- Mini-app developer documentation in English and Russian.
 - Sign-in requests show the device, IP and place; `TRUSTED_PROXIES` and an optional local GeoIP database (`GEOIP_DATABASE_PATH`).
 - Bot channel v2: permissions can be approved in Telegram after the number match; sensitive ones stay on the consent page.
 - Limits and "Not me" apply to the source that asked, so a stranger cannot lock a student out. Unknown and unverified nicknames get the same waiting page, with nothing sent. "Don't allow" in Telegram ends the login.
@@ -20,23 +16,23 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - Browser-bound student portal sign-in with school email or Face ID, including students without linked Telegram.
 - Sandbox OAuth clients with tester access checks, synthetic scoped claims, and client-specific OIDC subjects.
 - A shared permission catalog for consent and developer app registration.
-- Added two-minute QR sign-in with browser-bound polling, the Campus Atlas demo and a separate code-review badge.
-- Updated mobile consent, accessible scope controls and the hosted blue button. Handle scope in Hydra callbacks.
+- Two-minute QR sign-in with browser-bound polling, the Campus Atlas demo and a separate code-review badge.
+- Mobile consent, accessible scope controls and the hosted blue button.
 - Embeddable Auth with 21ID button for registered HTTPS origins, using S256 PKCE.
 - Optional ongoing OAuth access with explicit consent to `offline_access`.
-- Added a coarse browser and operating system label to the authorization audit.
-- GitHub Pages developer guide, `llm.txt`, and service OpenAPI download.
-- Rebuilt on the FastAPI template: Ory Hydra login, consent, logout and RFC 8628 device-verification handlers.
+- A coarse browser and operating system label to the authorization audit.
+- Ory Hydra login, consent, logout and RFC 8628 device-verification handlers.
 - Telegram push with number matching, OTP fallback (Telegram or e-mail) through HMAC-signed Redis streams to the bot.
 - Read-only scopes `openid`, `profile`, `s21:campus`, `email`, `phone`, `telegram`; `sub` = Mongo user id.
 - Extensible `AuthMethod` / `MethodRegistry` / `FlowPolicy`.
 - compose stack (Hydra + Postgres, Mongo, Redis), CSP and CSRF protection, en/ru/uz UI.
 
 ### Changed
+- Sign-in, consent and device pages use the 21ID brand: official logo, light and dark themes with a switch.
 - Sign-in and consent show the application icon, and remembered student accounts show the photo, nickname, and name with an account switch.
-- Updated the hosted sign-in button to offer both logo placements.
-- Served the sign-in and consent interface under `/auth`.
-- Applied saved portal name, surname, and phone values to new OAuth grants.
+- The hosted sign-in button offers both logo placements.
+- The sign-in and consent interface is served under `/auth`.
+- New OAuth grants use the name, surname and phone saved in the portal.
 
 ### Fixed
 - Seeded Campus Atlas with its approved redirect and scopes and enabled demo administration for the synthetic student.

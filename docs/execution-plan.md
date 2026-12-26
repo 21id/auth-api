@@ -1,6 +1,6 @@
 # 21ID OAuth server — execution plan
 
-Status: ready for review · 2026-11-12 · delivery_mode: standard · omit: none
+Status: carried out, kept as history; [`architecture.md`](./architecture.md) describes the current service · 2026-11-12
 Design rationale: [`oauth-server-plan.md`](./oauth-server-plan.md). This file is the build order; where they differ, this file wins.
 
 ## 0. Decisions locked (2026-11-12)
