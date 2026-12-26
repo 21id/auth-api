@@ -75,7 +75,7 @@
     status.textContent = message;
     image.hidden = true;
     image.removeAttribute("src");
-    button.textContent = copy.retry;
+    button.lastChild.textContent = copy.retry;
     button.disabled = false;
   });
 })();

@@ -4,6 +4,7 @@
 {% macro countdown(remaining) %}{% set parts = t("expires_label", n="@@").split("@@") %}<p class="muted">{{ parts[0] }}<span data-countdown="{{ remaining }}">{{ remaining }}</span>{{ parts[1] }}</p>{% endmacro %}
 {% block content %}
 {% if is_approved %}
+  {% from "icons.html" import icon as lucide %}<span class="done-mark">{{ lucide("check") }}</span>
   <h1>{{ t("approved_title") }}</h1>
   <p class="muted">{{ t("approved_text") }}</p>
   <form method="post" action="/auth/login/attempt/{{ attempt.id }}/complete" data-autosubmit>

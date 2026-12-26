@@ -69,6 +69,7 @@ UZ_NEW: dict[str, str] = {
     "device_confirm": "Ha, bu mening qurilmam",
     "logout_title": "Çiqasizmi?",
     "logout_confirm": "Çiqiş",
+    "theme_toggle": "Mavzuni almaştiriş",
     "error_title": "Nimadir xato ketdi",
     "error_generic": "Ilovaga qaytib, qaytadan boşlang.",
     "error_link": "Havola endi yaroqsiz. Ilovaga qaytib, qaytadan boşlang.",

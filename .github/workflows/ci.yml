@@ -33,6 +33,10 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run ty check
+      - name: Brand check
+        run: node app/api/static/brand/check-brand.mjs app
+      - name: Security check
+        run: bash app/api/static/brand/security/check.sh .
       - name: OpenAPI drift check
         run: uv run python -m scripts.export_openapi --check
 

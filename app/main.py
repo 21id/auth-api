@@ -78,8 +78,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger("app.access")
 
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-    "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; "
+    "img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 REQUEST_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
 SECURITY_HEADERS = {

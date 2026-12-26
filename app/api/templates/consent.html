@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{{ t("sign_in") }} {{ client.name }}{% endblock %}
-{% block screen_class %} consent-screen{% endblock %}
 {% block content %}
+{% from "icons.html" import icon as lucide %}
 {% macro option(scope, label) %}
 <label class="scope-option">
   <input type="checkbox" name="scope" value="{{ scope.name }}">
-  <span class="scope-check" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3.5 8 3 3 6-6"/></svg></span>
+  <span class="scope-check" aria-hidden="true">{{ lucide("check") }}</span>
   <span>{{ label }}{% if scope.sensitive %} <b class="sensitive">{{ t("sensitive") }}</b>{% endif %}{% if scope.admin_granted %} <b class="sensitive">{{ t("admin_granted") }}</b>{% endif %}
     {% if scope.description(lang) %}<small>{{ scope.description(lang) }}</small>{% endif %}
     {% if app.reasons.get(scope.name) %}<small>{{ t("app_reason", reason=app.reasons[scope.name]) }}</small>{% endif %}</span>
@@ -21,9 +21,9 @@
 
   <h1 class="title">{{ t("sign_in") }} <span class="accent">{{ client.name }}</span></h1>
   {% if client.security_reviewed %}
-  <p class="trust"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="m7 12.5 3.2 3.2L17 9"/></svg>{{ t("badge_secure") }}</p>
+  <p class="trust">{{ lucide("shield-check") }}{{ t("badge_secure") }}</p>
   {% else %}
-  <p class="trust trust-warn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M12 6v8M12 17v1.5"/></svg>{{ t("badge_unverified") }}</p>
+  <p class="trust trust-warn">{{ lucide("shield-alert") }}{{ t("badge_unverified") }}</p>
   {% endif %}
 
   {% if client.is_sandbox %}<p class="sandbox">{{ t("sandbox_signin") }}</p>{% endif %}
@@ -38,7 +38,7 @@
   <p class="intro">{{ t("consent_intro") }}{% if domain %} <b class="accent">{{ domain }}</b>{% endif %}</p>
 
   <section class="box">
-    <h2><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="5"/><path d="M2 23c0-6 4.5-9 10-9s10 3 10 9z"/></svg>{{ t("group_account") }}</h2>
+    <h2>{{ lucide("user-round") }}{{ t("group_account") }}</h2>
     {% if locked %}<p>{% for scope in locked %}{{ scope.title(lang) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
     {% if optional %}<hr><strong>{{ t("optional") }}</strong>{% endif %}
     {% for scope in optional %}{{ option(scope, scope.title(lang)) }}{% endfor %}
@@ -61,7 +61,7 @@
     <span class="slide-fill" aria-hidden="true"></span>
     <span class="slide-label" aria-hidden="true">{{ t("slide") }} <b>{{ login }}</b></span>
     <button type="submit" name="action" value="accept" class="knob" aria-label="{{ t('authorize_as', login=login) }}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3 21 12 7 21Z"/></svg>
+      {{ lucide("chevrons-right") }}
     </button>
   </div>
   <button type="submit" name="action" value="accept" class="primary">{{ t("authorize") }}</button>

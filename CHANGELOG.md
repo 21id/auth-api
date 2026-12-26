@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+- Sign-in, consent and device pages use the 21ID brand: official logo, light and dark themes with a switch.
+
 ### Added
 - Built-in `21id-cli` client (device flow, `apps:manage`, consent asked every time), registered with `python -m app.register_cli`; the device page warns about codes sent by others and, with the device endpoint relayed, shows where the request came from.
 - Permissions `school:students:read` (granted by an administrator) and a fuller `school:read` description.

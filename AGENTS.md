@@ -47,3 +47,11 @@ Not implemented now. To add one, with no placeholder classes in the meantime:
 - Don't commit `.env`, `.venv`; don't touch `temp-*`.
 - Don't add Lavka/write scopes or grant unknown scopes.
 - Don't pin dependencies loosely; Docker builds use `uv sync --frozen`.
+
+## Brand
+
+Follow `../brand/BRAND.md`: official logo files only, `--id21-*` tokens, Manrope and JetBrains Mono. Never edit vendored copies; change brand/ and run `node ../brand/vendor.mjs <dir>`. Run `node <dir>/check-brand.mjs .` before finishing.
+
+## Security (check before finishing)
+
+Read the checklist at the top of `../brand/security/RULES.md` and confirm your change meets it, then run `bash ../brand/security/check.sh .`. Name any rule you could not meet in your report.
