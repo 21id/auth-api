@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 
 from app.application.ports import DeviceRequest
+from app.domain.errors import NotFoundError
 from app.domain.policy import source_of
 
 if TYPE_CHECKING:
@@ -39,11 +40,25 @@ class DeviceService:
             )
             await self._requests.put(user_code, request, ttl)
 
-    async def origin(self, user_code: str) -> DeviceRequest | None:
-        return await self._requests.get(user_code) if self._requests and user_code else None
+    async def _wrong_code(self, ip: str) -> None:
+        """Count a code nobody asked for, so codes and their origins cannot be guessed."""
+        if self._limiter and ip:
+            await self._limiter.admit_source(f"usercode:{source_of(ip)}")
 
-    async def confirm(self, device_challenge: str, user_code: str) -> str:
+    async def origin(self, user_code: str, ip: str = "") -> DeviceRequest | None:
+        if not self._requests or not user_code:
+            return None
+        found = await self._requests.get(user_code)
+        if found is None:
+            await self._wrong_code(ip)
+        return found
+
+    async def confirm(self, device_challenge: str, user_code: str, ip: str = "") -> str:
         """Accept the user code; Hydra then continues with the normal login/consent flow."""
-        url = await self._hydra.accept_device(device_challenge, user_code=user_code)
+        try:
+            url = await self._hydra.accept_device(device_challenge, user_code=user_code)
+        except NotFoundError:
+            await self._wrong_code(ip)
+            raise
         await self._audit.record("device.code_confirmed")
         return url

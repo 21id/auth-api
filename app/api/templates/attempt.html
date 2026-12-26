@@ -36,8 +36,8 @@
   </form>
   {{ countdown(remaining) }}
 {% else %}
-  <h1>{{ t(fail_key or "error_generic") }}</h1>
   {% if fallbacks %}
+  <h1>{{ t(fail_key or "error_generic") }}</h1>
     <p class="muted">{{ t("try_another") }}</p>
     {% for method in fallbacks %}
     <form method="post" action="/auth/login/attempt/{{ attempt.id }}/fallback">
@@ -46,6 +46,12 @@
       <button type="submit">{{ t("fb_" ~ method) }}</button>
     </form>
     {% endfor %}
+  {% else %}
+  <h1>{{ t("signin_stopped") }}</h1>
+  <p class="error" role="alert">{{ t(fail_key or "error_generic") }}</p>
   {% endif %}
+{% endif %}
+{% if not is_approved %}
+{% with link = is_pending or fallbacks, cancel_url = "/auth/login/attempt/" ~ attempt.id ~ "/cancel" %}{% include "cancel.html" %}{% endwith %}
 {% endif %}
 {% endblock %}

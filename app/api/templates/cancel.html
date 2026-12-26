@@ -1,0 +1,5 @@
+<form method="post" action="{{ cancel_url }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if challenge %}<input type="hidden" name="login_challenge" value="{{ challenge }}">{% endif %}
+  <button type="submit"{% if link %} class="link"{% endif %}>{{ t("cancel" if link else "back_to_app") }}</button>
+</form>

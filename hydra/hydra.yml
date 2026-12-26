@@ -21,6 +21,8 @@ urls:
   login: http://127.0.0.1:8000/auth/login
   consent: http://127.0.0.1:8000/auth/consent
   logout: http://127.0.0.1:8000/auth/logout
+  post_logout_redirect: http://127.0.0.1:8000/auth/logout/success
+  error: http://127.0.0.1:8000/auth/error
   device:
     verification: http://127.0.0.1:8000/auth/device
     success: http://127.0.0.1:8000/auth/device/success

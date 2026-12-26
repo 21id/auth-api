@@ -9,13 +9,15 @@
 {% endif %}
 {% if confirm %}<p class="device-warning" role="alert">{{ t("device_check") }}</p>{% endif %}
 <p class="device-warning" role="note">{{ t("device_warning") }}</p>
+{% if wrong %}<p class="error" role="alert">{{ t("device_wrong") }}</p>{% endif %}
 <form method="post" action="/auth/device">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="device_challenge" value="{{ challenge }}">
   {% if origin %}<input type="hidden" name="shown_code" value="{{ user_code }}">{% endif %}
   <label for="user_code">{{ t("device_code_label") }}</label>
   <input id="user_code" name="user_code" class="code" value="{{ user_code }}" required maxlength="32"
-         autocapitalize="characters" autocomplete="off" spellcheck="false">
+         autocapitalize="none" autocomplete="off" spellcheck="false">
   <button type="submit" class="primary">{{ t("device_confirm") }}</button>
 </form>
+<a class="choice" href="/auth/device/cancelled">{{ t("device_not_mine") }}</a>
 {% endblock %}

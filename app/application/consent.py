@@ -34,6 +34,7 @@ class ConsentPrompt:
     ongoing: bool
     app: AppProfile
     user: UserView
+    first_party: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +71,10 @@ class ConsentService:
         self._actions = actions
         self._docs_client_id = docs_client_id
         self._cli_client_id = cli_client_id
+
+    def is_first_party(self, client_id: str) -> bool:
+        """Tell 21ID's own docs and CLI from other apps, by id and never by client metadata."""
+        return client_id in {self._docs_client_id, self._cli_client_id}
 
     async def scope_catalog(self) -> list[ScopeSpec]:
         """Built-in scopes plus approved cross-app actions."""
@@ -119,6 +124,7 @@ class ConsentService:
             ongoing="offline_access" in specs,
             app=await self._actions.profile(consent.client.id) if self._actions else AppProfile(),
             user=user,
+            first_party=self.is_first_party(consent.client.id),
         )
 
     async def accept(self, challenge: str, selected: list[str], *, device_hint: str = "") -> str:
@@ -210,7 +216,7 @@ class ConsentService:
         granted = [name for name, spec in specs.items() if spec.locked or name in selected]
         # CLI consent is never remembered: every device sign-in must name what it opens,
         # so a code sent by someone else cannot be approved silently.
-        first_party = consent.client.id in {self._docs_client_id, self._cli_client_id}
+        first_party = self.is_first_party(consent.client.id)
         remember = (
             self._remember
             and "offline_access" in granted

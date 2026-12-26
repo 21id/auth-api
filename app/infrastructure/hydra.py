@@ -12,7 +12,7 @@ from app.domain.errors import NotFoundError, UpstreamError
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-_GONE = {404, 410}
+_GONE = frozenset({404, 410})
 # Methods whose sign-in is completed right after the student passes the check.
 _FRESH_AMR = {"tg_push", "otp_tg", "otp_email"}
 
@@ -40,6 +40,7 @@ class HydraAdminClient:
         *,
         params: Mapping[str, str],
         body: Mapping[str, object] | None = None,
+        gone: frozenset[int] = _GONE,
     ) -> dict[str, Any]:
         try:
             response = await self._http.request(
@@ -48,7 +49,7 @@ class HydraAdminClient:
         except httpx.HTTPError as exc:
             msg = "hydra unreachable"
             raise UpstreamError(msg) from exc
-        if response.status_code in _GONE:
+        if response.status_code in gone:
             kind = "challenge"
             raise NotFoundError(kind, path)
         if response.is_error:
@@ -168,6 +169,8 @@ class HydraAdminClient:
             "device/accept",
             params={"device_challenge": device_challenge},
             body={"user_code": user_code},
+            # Hydra answers 400 for a wrong or expired code.
+            gone=_GONE | {400},
         )
         return str(data["redirect_to"])
 

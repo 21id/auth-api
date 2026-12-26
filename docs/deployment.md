@@ -32,6 +32,9 @@ URLS_SELF_PUBLIC=https://auth.21id.uz
 URLS_LOGIN=https://app.21id.uz/auth/login
 URLS_CONSENT=https://app.21id.uz/auth/consent
 URLS_LOGOUT=https://app.21id.uz/auth/logout
+# Without these two Hydra shows its own technical pages
+URLS_POST_LOGOUT_REDIRECT=https://app.21id.uz/auth/logout/success
+URLS_ERROR=https://app.21id.uz/auth/error
 URLS_DEVICE_VERIFICATION=https://app.21id.uz/auth/device
 URLS_DEVICE_SUCCESS=https://app.21id.uz/auth/device/success
 SERVE_PUBLIC_CORS_ENABLED=true

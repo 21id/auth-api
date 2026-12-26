@@ -20,7 +20,9 @@
   {% include "client_icon.html" %}
 
   <h1 class="title">{{ t("sign_in") }} <span class="accent">{{ client.name }}</span></h1>
-  {% if client.security_reviewed %}
+  {% if first_party %}
+  <p class="trust">{{ lucide("shield-check") }}{{ t("badge_first_party") }}</p>
+  {% elif client.security_reviewed %}
   <p class="trust">{{ lucide("shield-check") }}{{ t("badge_secure") }}</p>
   {% else %}
   <p class="trust trust-warn">{{ lucide("shield-alert") }}{{ t("badge_unverified") }}</p>
@@ -35,11 +37,11 @@
   </p>
   {% endif %}
 
-  <p class="intro">{{ t("consent_intro") }}{% if domain %} <b class="accent">{{ domain }}</b>{% endif %}</p>
+  <p class="intro">{% if domain %}{{ t("consent_intro") }} <b class="accent">{{ domain }}</b>{% else %}{{ t("consent_intro_app") }}{% endif %}</p>
 
   <section class="box">
     <h2>{{ lucide("user-round") }}{{ t("group_account") }}</h2>
-    {% if locked %}<p>{% for scope in locked %}{{ scope.title(lang) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if locked %}<ul class="scopes">{% for scope in locked %}<li>{{ scope.title(lang) }}</li>{% endfor %}</ul>{% endif %}
     {% if optional %}<hr><strong>{{ t("optional") }}</strong>{% endif %}
     {% for scope in optional %}{{ option(scope, scope.title(lang)) }}{% endfor %}
     <p class="hint">{{ t("ongoing" if ongoing else "once") }}</p>

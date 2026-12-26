@@ -82,6 +82,7 @@ CSP = (
     "img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 REQUEST_ID_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
+OAUTH_ERROR_RE = re.compile(r"[a-z_]{1,40}")
 SECURITY_HEADERS = {
     "Content-Security-Policy": CSP,
     "X-Content-Type-Options": "nosniff",
@@ -304,8 +305,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915
         response.headers["X-Request-ID"] = request_id
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
-        if not request.url.path.startswith("/auth/static/"):
-            response.headers.setdefault("Cache-Control", "no-store")
+        # Static files have no versioned names: revalidate, so a release never mixes old
+        # styles with new pages.
+        static = request.url.path.startswith("/auth/static/")
+        response.headers.setdefault("Cache-Control", "no-cache" if static else "no-store")
         if settings.cookie_secure:
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=63072000; includeSubDomains"
@@ -325,6 +328,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915
     @app.get("/auth", include_in_schema=False)
     async def auth_home(request: Request) -> Response:
         return render(request, "auth_home.html")
+
+    @app.get("/auth/error", include_in_schema=False)
+    async def oauth_error(request: Request, error: str = "") -> Response:
+        """Hydra's `urls.error`. The description is caller-influenced text, so it is not shown."""
+        code = error if OAUTH_ERROR_RE.fullmatch(error) else ""
+        return render(request, "error.html", status_code=400, message_key="error_oauth", code=code)
 
     register_problem_handlers(app)
     app.mount("/auth/static", StaticFiles(directory=BASE / "static"), name="static")

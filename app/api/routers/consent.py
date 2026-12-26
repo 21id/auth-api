@@ -23,12 +23,13 @@ from app.application.consent import ConsentPrompt
 router = APIRouter(prefix="/consent", tags=["consent"], include_in_schema=False)
 
 
-def _complaint_url(request: Request, client_id: str) -> str:
+def _complaint_url(request: Request, client_id: str, account_language: str | None) -> str:
     base = settings_of(request).complaint_url
     if not base:
         return ""
     sep = "&" if "?" in base else "?"
-    return base + sep + urlencode({"client_id": client_id, "lang": language(request)})
+    lang = language(request, account_language)
+    return base + sep + urlencode({"client_id": client_id, "lang": lang})
 
 
 @router.get("")
@@ -54,11 +55,13 @@ async def consent_page(request: Request, consent_challenge: str, services: Servi
         optional=result.optional,
         actions=result.actions,
         ongoing=result.ongoing,
+        first_party=result.first_party,
         user=result.user,
+        account_language=result.user.language,
         login=result.user.login,
         icon=client_icon(client.id),
         photo=await photo_of(request, result.user.id),
-        complaint_url=_complaint_url(request, client.id),
+        complaint_url=_complaint_url(request, client.id, result.user.language),
     )
 
 

@@ -15,7 +15,7 @@ EN: dict[str, str] = {
     "signin_face": "Sign in with Face ID",
     "signin_passkey": "Sign in with a passkey",
     "signin_id_card": "Sign in with a 21ID card",
-    "signin_portal": "Use student portal",
+    "signin_telegram": "Sign in with Telegram",
     "sandbox_signin": "Sandbox app · Shares test data",
     "sandbox_denied": "This sandbox app is available only to its owner and invited testers.",
     "auth_home_prompt": "Start from the application you want to sign in to.",
@@ -89,8 +89,9 @@ EN: dict[str, str] = {
     "title_error": "Error",
     "title_logout": "Sign out",
     "expires_label": "Expires in {n} s",
-    "sign_in": "Sign in",
+    "sign_in": "Sign in to",
     "consent_intro": "By continuing, 21ID will provide access to the data below to website",
+    "consent_intro_app": "By continuing, you let this app use the data below.",
     "group_account": "21ID account data",
     "authorize_as": "Authorize as {login}",
     "error_rate": "Too many attempts. Wait a few minutes and try again.",
@@ -102,6 +103,17 @@ EN: dict[str, str] = {
     "other_ways": "Other ways to sign in",
     "qr_retry": "Show a new code",
     "failed_denied": "You tapped “Don't allow”, so sign-in was stopped.",
+    "badge_first_party": "Made by 21ID",
+    "signin_stopped": "Sign-in stopped",
+    "back_to_app": "Back to the app",
+    "error_oauth": "The app sent a sign-in request that can't be completed. Go back to the app and start again.",
+    "error_code": "Error code: {code}",
+    "signed_out": "You're signed out",
+    "signed_out_text": "You can close this page.",
+    "device_wrong": "This code is wrong or has expired. Check the device screen and type it again.",
+    "device_not_mine": "This isn't my device",
+    "device_cancelled": "Device not connected",
+    "device_cancelled_text": "Nothing was shared. The code expires by itself. You can close this page.",
 }
 
 RU: dict[str, str] = {
@@ -110,7 +122,7 @@ RU: dict[str, str] = {
     "signin_face": "Войти через Face ID",
     "signin_passkey": "Войти с ключом доступа",
     "signin_id_card": "Войти с картой 21ID",
-    "signin_portal": "Войти через портал студента",
+    "signin_telegram": "Войти через Telegram",
     "sandbox_signin": "Тестовое приложение · Передаёт тестовые данные",
     "sandbox_denied": "Это тестовое приложение доступно только владельцу и приглашённым тестировщикам.",
     "auth_home_prompt": "Начните вход в приложении, которым хотите воспользоваться.",
@@ -185,6 +197,7 @@ RU: dict[str, str] = {
     "expires_label": "Истекает через {n} с",
     "sign_in": "Вход в",
     "consent_intro": "Продолжая, вы разрешаете 21ID передать данные ниже сайту",
+    "consent_intro_app": "Продолжая, вы разрешаете этому приложению использовать данные ниже.",
     "group_account": "Данные аккаунта 21ID",
     "authorize_as": "Войти как {login}",
     "error_rate": "Слишком много попыток. Подождите несколько минут и попробуйте снова.",
@@ -196,6 +209,17 @@ RU: dict[str, str] = {
     "other_ways": "Другие способы входа",
     "qr_retry": "Показать новый код",
     "failed_denied": "Вы нажали «Не разрешать», поэтому вход остановлен.",
+    "badge_first_party": "Приложение 21ID",
+    "signin_stopped": "Вход остановлен",
+    "back_to_app": "Вернуться в приложение",
+    "error_oauth": "Приложение отправило запрос на вход, который нельзя выполнить. Вернитесь в приложение и начните заново.",
+    "error_code": "Код ошибки: {code}",
+    "signed_out": "Вы вышли из 21ID",
+    "signed_out_text": "Эту страницу можно закрыть.",
+    "device_wrong": "Код неверный или истёк. Посмотрите на экран устройства и введите его снова.",
+    "device_not_mine": "Это не моё устройство",
+    "device_cancelled": "Устройство не подключено",
+    "device_cancelled_text": "Ничего не передано. Код истечёт сам. Эту страницу можно закрыть.",
 }
 
 UZ: dict[str, str] = {
@@ -204,7 +228,7 @@ UZ: dict[str, str] = {
     "signin_face": "Face ID orqali kirish",
     "signin_passkey": "Kirish kaliti bilan kirish",
     "signin_id_card": "21ID kartasi bilan kirish",
-    "signin_portal": "Talaba portali orqali kirish",
+    "signin_telegram": "Telegram orqali kirish",
     "sandbox_signin": "Sinov ilovasi · Sinov ma’lumotlarini ulashadi",
     "sandbox_denied": "Bu sinov ilovasi faqat egasi va taklif qilingan sinovchilarga ochiq.",
     "auth_home_prompt": "Kirmoqchi bo‘lgan ilovangizdan boshlang.",
@@ -279,6 +303,7 @@ UZ: dict[str, str] = {
     "expires_label": "Tugashiga {n} s qoldi",
     "sign_in": "Kirish:",
     "consent_intro": "Davom etsangiz, 21ID quyidagi ma'lumotlarni saytga beradi:",
+    "consent_intro_app": "Davom etsangiz, bu ilovaga quyidagi ma'lumotlardan foydalanishga ruxsat berasiz.",
     "group_account": "21ID hisob ma'lumotlari",
     "authorize_as": "{login} sifatida ruxsat berish",
     "error_rate": "Juda ko'p urinish. Bir necha daqiqadan so'ng qayta urinib ko'ring.",
@@ -290,6 +315,17 @@ UZ: dict[str, str] = {
     "other_ways": "Boshqa kirish usullari",
     "qr_retry": "Yangi kod ko'rsatish",
     "failed_denied": "Siz «Ruxsat bermaslik» tugmasini bosdingiz, kirish to'xtatildi.",
+    "badge_first_party": "21ID ilovasi",
+    "signin_stopped": "Kirish to'xtatildi",
+    "back_to_app": "Ilovaga qaytish",
+    "error_oauth": "Ilova bajarib bo'lmaydigan kirish so'rovini yubordi. Ilovaga qaytib, qaytadan boshlang.",
+    "error_code": "Xato kodi: {code}",
+    "signed_out": "Siz 21ID dan chiqdingiz",
+    "signed_out_text": "Bu sahifani yopishingiz mumkin.",
+    "device_wrong": "Kod noto'g'ri yoki muddati tugagan. Qurilma ekraniga qarab, qayta kiriting.",
+    "device_not_mine": "Bu mening qurilmam emas",
+    "device_cancelled": "Qurilma ulanmadi",
+    "device_cancelled_text": "Hech narsa ulashilmadi. Kod o'zi eskiradi. Bu sahifani yopishingiz mumkin.",
 }
 
 CATALOGS: Mapping[str, Mapping[str, str]] = {
@@ -298,12 +334,18 @@ CATALOGS: Mapping[str, Mapping[str, str]] = {
 }
 
 
-def pick_language(query: str | None, cookie: str | None, accept_language: str | None) -> str:
-    """?lang, then cookie, then Accept-Language, then English."""
+def pick_language(
+    query: str | None,
+    cookie: str | None,
+    accept_language: str | None,
+    *,
+    account: str | None = None,
+) -> str:
+    """?lang, then cookie, then the student's account, then Accept-Language, then English."""
     browser_languages = (
         part.split(";", 1)[0].strip().lower()[:2] for part in (accept_language or "").split(",")
     )
-    for candidate in (query, cookie, *browser_languages):
+    for candidate in (query, cookie, account, *browser_languages):
         for supported in SUPPORTED:
             if candidate == supported:
                 return supported

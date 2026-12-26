@@ -15,6 +15,12 @@ async def logout_page(request: Request, logout_challenge: str) -> Response:
     return render(request, "logout.html", challenge=logout_challenge)
 
 
+@router.get("/success")
+async def logout_success(request: Request) -> Response:
+    """Where Hydra ends a sign-out that names no app to return to."""
+    return render(request, "message.html", title_key="signed_out", text_key="signed_out_text")
+
+
 @router.post("", dependencies=[Depends(require_csrf)])
 async def logout_submit(
     services: ServicesDep, logout_challenge: Annotated[str, Form()]

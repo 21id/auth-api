@@ -78,6 +78,8 @@ class ChatConsent(Protocol):
         device_hint: str = "",
     ) -> str: ...
 
+    def is_first_party(self, client_id: str) -> bool: ...
+
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
@@ -202,6 +204,22 @@ class LoginService:
                 remember_for=self._remember_for,
             )
 
+    async def cancel(self, challenge: str) -> str:
+        """End the login request; the app gets `access_denied`, as after a refused consent."""
+        if await self._attempts.is_locked(challenge):
+            return await self._reject(challenge, "The sign-in was stopped.")
+        # Sealed for good: an approval that arrives later completes nothing.
+        async with accepting(self._attempts, challenge):
+            return await self._reject(challenge, "The student cancelled the sign-in.")
+
+    async def cancel_attempt(self, attempt_id: str, binding_token: str | None) -> str:
+        return await self.cancel((await self._owned(attempt_id, binding_token)).login_challenge)
+
+    async def _reject(self, challenge: str, description: str) -> str:
+        return await self._hydra.reject_login(
+            challenge, error="access_denied", description=description
+        )
+
     async def request_url(self, challenge: str) -> str:
         return (await self._hydra.get_login(challenge)).request_url
 
@@ -318,11 +336,7 @@ class LoginService:
 
     async def _reject_login(self, attempt: Attempt) -> None:
         try:
-            url = await self._hydra.reject_login(
-                attempt.login_challenge,
-                error="access_denied",
-                description="The student denied the request.",
-            )
+            url = await self._reject(attempt.login_challenge, "The student denied the request.")
         except NotFoundError:
             return  # The login request has expired: nothing left to reject.
         await self._attempts.set_redirect(attempt.id, url)
@@ -413,7 +427,9 @@ class LoginService:
         login = await self._hydra.get_login(challenge)
         lang = locale or user.language or ""
         details: list[dict[str, Any]] = []
+        reviewed = login.client.security_reviewed
         if self._consent is not None:
+            reviewed = reviewed or self._consent.is_first_party(login.client.id)
             details = await self._consent.describe(
                 login.requested_scope, lang or "en", sandbox=login.client.is_sandbox
             )
@@ -429,7 +445,7 @@ class LoginService:
                 now=self._clock(),
                 previous_id=previous_id,
                 client_id=login.client.id,
-                client_reviewed=login.client.security_reviewed,
+                client_reviewed=reviewed,
                 requested_scopes=login.requested_scope,
                 scope_details=tuple(s for s in details if s["id"] != "openid"),
             )

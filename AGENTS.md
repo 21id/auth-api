@@ -29,6 +29,7 @@ Equivalents: `mise run check|test|fmt|export-openapi`. CI fails on a stale `open
 - The bot channel is frozen in `docs/contracts/bot-auth-channel.md`; change it only together with the bot. Signature = HMAC-SHA256 over canonical JSON (`sort_keys`, compact separators, `ensure_ascii=False`, `sig` excluded) in `app/domain/signing.py`.
 - UI text lives in `app/api/i18n.py` (en) and its sibling modules (ru, uz, uz_new, tg); no inline scripts/styles (CSP).
 - POST forms must depend on `require_csrf`.
+- Every hosted page that waits for the student offers a way out: `cancel.html` rejects the login request with `access_denied`.
 - Permissions are defined once in `app/application/claims.py`; consent, claims and `GET /auth/scopes` read them. A new one needs its texts in `app/application/scope_texts.py`.
 - Tests use `tests/fakes.py` and the `world`/`client` fixtures. Cover new behaviour with unit tests.
 - Ruff `select = ALL`; add a targeted `# noqa: CODE` with reason only when unavoidable.

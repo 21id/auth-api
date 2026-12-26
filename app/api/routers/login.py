@@ -54,6 +54,7 @@ async def _prompt_page(request: Request, prompt: LoginPrompt) -> Response:
         ),
         remembered=prompt.login.skip,
         user=user,
+        account_language=user.language if user else None,
         photo=await photo_of(request, user.id) if user else "",
         domain=prompt.domain,
     )
@@ -94,6 +95,12 @@ async def switch_account(
     request: Request, services: ServicesDep, login_challenge: Annotated[str, Form()]
 ) -> Response:
     return account_restart(request, await services.login.request_url(login_challenge))
+
+
+@router.post("/cancel", dependencies=[Depends(require_csrf)])
+async def cancel(services: ServicesDep, login_challenge: Annotated[str, Form()]) -> Response:
+    """Return to the app without signing in."""
+    return redirect(await services.login.cancel(login_challenge))
 
 
 @router.post("/remembered", dependencies=[Depends(require_csrf)])
@@ -157,6 +164,13 @@ async def fallback(
         attempt_id, method, binding, context=request_context(request)
     )
     return redirect(f"/auth/login/attempt/{attempt.id}")
+
+
+@router.post("/attempt/{attempt_id}/cancel", dependencies=[Depends(require_csrf)])
+async def cancel_attempt(
+    attempt_id: str, services: ServicesDep, binding: Binding = None
+) -> Response:
+    return redirect(await services.login.cancel_attempt(attempt_id, binding))
 
 
 @router.post("/attempt/{attempt_id}/complete", dependencies=[Depends(require_csrf)])

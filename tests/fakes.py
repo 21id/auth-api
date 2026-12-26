@@ -264,6 +264,7 @@ class FakeHydra:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.gone = False
         self.fail_accept = False
+        self.wrong_code = False
 
     def _check(self) -> None:
         if self.gone:
@@ -341,6 +342,9 @@ class FakeHydra:
         return "https://app.example.org/cb?error=access_denied"
 
     async def accept_device(self, device_challenge: str, *, user_code: str) -> str:
+        if self.wrong_code:
+            kind = "challenge"
+            raise NotFoundError(kind, device_challenge)
         self.calls.append(("accept_device", {"user_code": user_code}))
         return "https://hydra.example.org/device-next"
 

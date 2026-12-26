@@ -44,17 +44,26 @@ def csrf_token(settings: Settings, cookie_value: str) -> str:
     return hmac.new(key, cookie_value.encode(), hashlib.sha256).hexdigest()
 
 
-def language(request: Request) -> str:
+def language(request: Request, account_language: str | None = None) -> str:
     return pick_language(
         request.query_params.get("lang"),
         request.cookies.get(LANG_COOKIE),
         request.headers.get("accept-language"),
+        account=account_language,
     )
 
 
-def render(request: Request, name: str, *, status_code: int = 200, **context: object) -> Response:
+def render(
+    request: Request,
+    name: str,
+    *,
+    status_code: int = 200,
+    account_language: str | None = None,
+    **context: object,
+) -> Response:
+    """`account_language` is what a known student chose in 21ID; it beats the browser's."""
     settings = settings_of(request)
-    lang = language(request)
+    lang = language(request, account_language)
     csrf_cookie = request.cookies.get(CSRF_COOKIE)
     new_cookie = None
     if csrf_cookie is None or not valid_csrf_cookie(csrf_cookie):
