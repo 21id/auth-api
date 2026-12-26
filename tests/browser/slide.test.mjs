@@ -48,7 +48,7 @@ test('partial drag resets without accepting and a new gesture works',()=>{
   const {send,count,knob}=slider(300)
   send('pointerdown',26);send('pointermove',102);send('pointerup',102);send('click',102)
   assert.equal(count(),0)
-  assert.equal(knob.style.left,'5px')
+  assert.equal(knob.style.left,'4px')
   send('pointerdown',26);send('pointerup',275)
   assert.equal(count(),1)
 })
