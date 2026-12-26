@@ -57,8 +57,6 @@ ignore = [
 "scripts/**" = ["INP001", "T201"]
 # Deliberate: app.logging is the package-local logging setup, imported by absolute path.
 "app/logging.py" = ["A005"]
-# Samples shown to readers of the docs, not project code.
-"docs/site/snippets/*" = ["ALL"]
 
 [tool.ruff.lint.flake8-type-checking]
 runtime-evaluated-base-classes = ["pydantic.BaseModel", "pydantic_settings.BaseSettings"]

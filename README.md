@@ -8,7 +8,7 @@ OAuth 2.0 / OpenID Connect login and consent service for [21ID](https://github.c
 - Read-only scopes: `openid`, `profile` (login, name, surname), `s21:campus` (campus, wave, parallel), `email` (personal e-mail), `phone`, `telegram` (Telegram ID). Public `sub` is the user's Mongo `_id` in hex. `offline_access` is optional and allows ongoing access when the student explicitly grants it.
 - The bot talks to this service over Redis streams, HMAC-signed: [`docs/contracts/bot-auth-channel.md`](docs/contracts/bot-auth-channel.md).
 
-See the [developer guide](https://docs.21id.uz/), [`llm.txt`](docs/site/llm.txt), [architecture](docs/architecture.md), and [ADRs](docs/adr/).
+See the [developer guide](https://docs.21id.uz/), [`llms.txt`](https://docs.21id.uz/llms.txt), [architecture](docs/architecture.md), and [ADRs](docs/adr/).
 
 ## Embed the 21ID sign-in button
 
