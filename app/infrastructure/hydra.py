@@ -29,7 +29,10 @@ def _client(data: Mapping[str, Any]) -> ClientInfo:
 
 
 class HydraAdminClient:
-    def __init__(self, http: httpx.AsyncClient, sandbox_key: bytes) -> None:
+    def __init__(
+        self, http: httpx.AsyncClient, sandbox_key: bytes, portal_client_id: str = ""
+    ) -> None:
+        self._portal_client_id = portal_client_id
         self._http = http
         self._sandbox_key = sandbox_key
 
@@ -83,7 +86,8 @@ class HydraAdminClient:
         login = await self.get_login(challenge)
         body: dict[str, Any] = {
             "subject": subject,
-            "remember": remember,
+            # Signing out of the portal must not leave a session that signs in to apps.
+            "remember": remember and login.client.id != self._portal_client_id,
             "remember_for": remember_for,
         }
         if login.client.is_sandbox:
@@ -128,6 +132,7 @@ class HydraAdminClient:
             skip=bool(data.get("skip")),
             attempt_id=str((data.get("context") or {}).get("attempt_id") or ""),
             auth_time=(data.get("context") or {}).get("auth_time"),
+            credential=str((data.get("context") or {}).get("credential") or ""),
         )
 
     async def accept_consent(

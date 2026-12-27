@@ -60,6 +60,7 @@ class ConsentService:
         actions: AppActions | None = None,
         docs_client_id: str = "21id-docs",
         cli_client_id: str = "21id-cli",
+        portal_client_id: str = "21id-portal",
     ) -> None:
         self._hydra = hydra
         self._users = users
@@ -71,6 +72,7 @@ class ConsentService:
         self._actions = actions
         self._docs_client_id = docs_client_id
         self._cli_client_id = cli_client_id
+        self._portal_client_id = portal_client_id
 
     def is_first_party(self, client_id: str) -> bool:
         """Tell 21ID's own docs and CLI from other apps, by id and never by client metadata."""
@@ -103,7 +105,10 @@ class ConsentService:
         self, challenge: str, *, device_hint: str = ""
     ) -> ConsentPrompt | ConsentRedirect:
         consent = await self._hydra.get_consent(challenge)
-        if consent.skip and "offline_access" in consent.requested_scope:
+        # The portal is 21ID itself: there is nothing to ask the student.
+        if consent.client.id == self._portal_client_id or (
+            consent.skip and "offline_access" in consent.requested_scope
+        ):
             return ConsentRedirect(
                 await self._grant(
                     consent,
@@ -227,6 +232,11 @@ class ConsentService:
             grant_scope=granted,
             id_token_claims=self._claims.claims_for(
                 user, granted, sandbox=consent.client.is_sandbox
+            )
+            | (
+                {"credential": consent.credential}
+                if consent.credential and consent.client.id == self._portal_client_id
+                else {}
             ),
             remember=remember,
             remember_for=self._remember_for if remember else 0,

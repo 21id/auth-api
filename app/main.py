@@ -104,7 +104,9 @@ def build_services(
     secret = settings.auth_channel_secret.get_secret_value().encode()
     policy = settings.flow_policy
     session_key = settings.session_secret.get_secret_value().encode()
-    hydra = HydraAdminClient(http, derive_key(session_key, b"sandbox-subject"))
+    hydra = HydraAdminClient(
+        http, derive_key(session_key, b"sandbox-subject"), settings.portal_client_id
+    )
     users = MongoUserRepository(db)
     audit = MongoAuditLog(db)
     hash_key = derive_key(session_key, b"otp")
@@ -141,6 +143,7 @@ def build_services(
         actions=MongoAppActions(db),
         docs_client_id=settings.docs_client_id,
         cli_client_id=settings.cli_client_id,
+        portal_client_id=settings.portal_client_id,
     )
     limiter = RedisAttemptLimiter(redis, settings.rate_limits)
     login_service = LoginService(

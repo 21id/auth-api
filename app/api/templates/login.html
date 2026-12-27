@@ -59,5 +59,5 @@
 </section>
 {% endif %}
 {% endif %}
-{% with link = true, cancel_url = "/auth/login/cancel" %}{% include "cancel.html" %}{% endwith %}
+{% if not is_portal %}{% with link = true, cancel_url = "/auth/login/cancel" %}{% include "cancel.html" %}{% endwith %}{% endif %}
 {% endblock %}

@@ -64,6 +64,8 @@ class ConsentChallenge:
     attempt_id: str = ""
     # When the student last proved who they are; None for skipped or remembered sign-ins.
     auth_time: int | None = None
+    # The passkey, card or face behind a QR approval; told to the portal only.
+    credential: str = ""
 
 
 def client_domain(request_url: str, client: ClientInfo) -> str:

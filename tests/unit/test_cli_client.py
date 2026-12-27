@@ -9,7 +9,7 @@ from app.application.consent import ConsentPrompt
 from app.application.device import DeviceService
 from app.application.ports import ClientInfo, DeviceRequest
 from app.main import create_app
-from app.register_cli import register
+from app.register_cli import client_definition, register
 
 if TYPE_CHECKING:
     from tests.conftest import World
@@ -62,7 +62,7 @@ def test_registration_updates_an_existing_client() -> None:
         return httpx.Response(409 if request.method == "POST" else 200)
 
     with httpx.Client(base_url="http://hydra", transport=httpx.MockTransport(handle)) as hydra:
-        register(hydra, CLI)
+        register(hydra, client_definition(CLI))
     assert seen == [("POST", "/admin/clients"), ("PUT", "/admin/clients/21id-cli")]
 
 

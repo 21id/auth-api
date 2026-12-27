@@ -53,6 +53,8 @@ async def _prompt_page(request: Request, prompt: LoginPrompt) -> Response:
             id_card=bool(settings.hardware_reader_token),
         ),
         remembered=prompt.login.skip,
+        # The portal's own sign-in has no app to cancel back to.
+        is_portal=prompt.login.client.id == settings.portal_client_id,
         user=user,
         account_language=user.language if user else None,
         photo=await photo_of(request, user.id) if user else "",

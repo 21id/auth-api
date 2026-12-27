@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     docs_client_id: str = "21id-docs"
     # Built-in public client of 21ID CLI (device flow); may also ask for apps:manage.
     cli_client_id: str = "21id-cli"
+    # The student portal signs in through these pages as this first-party client.
+    portal_client_id: str = "21id-portal"
     # Hydra public API as reached from this service. Set it, and route
     # /oauth2/device/auth here, to show on the device page who asked for a code.
     hydra_internal_public_url: str = ""

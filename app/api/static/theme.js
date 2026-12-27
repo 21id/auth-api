@@ -1,7 +1,8 @@
 // Loaded before first paint: apply the saved theme, then wire the switch.
 (() => {
   const root = document.documentElement;
-  const key = "id21-theme";
+  // Shared with the student portal, which is served on the same origin.
+  const key = "21id:theme";
   root.classList.add("js");
   try {
     const saved = localStorage.getItem(key);

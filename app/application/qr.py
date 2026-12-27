@@ -124,6 +124,9 @@ class QRLogin:
                 acr="",
                 remember=False,
                 remember_for=0,
+                context={"credential": f"{method}:{record.get('credential_id', '')}"}
+                if method
+                else None,
             )
         await self.audit.record("login.qr", user_id=user.id)
         return {"status": "approved", "redirect": url}

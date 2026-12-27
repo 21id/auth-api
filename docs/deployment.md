@@ -9,8 +9,9 @@ subjects.
 - `TRUSTED_PROXIES`: CIDRs of the reverse proxies. `X-Forwarded-For` is read only from
   them, and every limit and audit entry uses the result. Required in staging and
   production, otherwise everyone behind the proxy shares one address.
-- `CLI_CLIENT_ID`: run `python -m app.register_cli` on each deployment to create or update
-  the client.
+- `CLI_CLIENT_ID`, `PORTAL_CLIENT_ID`: run `python -m app.register_cli` on each deployment to
+  create or update both clients. The student portal signs in through these pages; its redirect
+  URI is `<PORTAL_ORIGIN>/api/signin/callback`, so run it before deploying web-app.
 - `HYDRA_INTERNAL_PUBLIC_URL`: Hydra's public API as this service reaches it. Also route
   `<issuer>/oauth2/device/auth` here instead of to Hydra; the device page then shows the
   address and place of the device that asked for the code. Without it the page shows only
