@@ -15,8 +15,6 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="consent_challenge" value="{{ challenge }}">
 
-  {% include "account.html" %}
-  <button type="submit" name="action" value="switch" formnovalidate class="link">{{ t("change_account") }}</button>
   {% include "client_icon.html" %}
 
   <h1 class="title">{{ t("sign_in") }} <span class="accent">{{ client.name }}</span></h1>
@@ -27,6 +25,11 @@
   {% else %}
   <p class="trust trust-warn">{{ lucide("shield-alert") }}{{ t("badge_unverified") }}</p>
   {% endif %}
+
+  <div class="account-row">
+    {% include "account.html" %}
+    <button type="submit" name="action" value="switch" formnovalidate class="link">{{ t("change_account") }}</button>
+  </div>
 
   {% if client.is_sandbox %}<p class="sandbox">{{ t("sandbox_signin") }}</p>{% endif %}
   {% if app.description %}<p class="app-about">{{ app.description }}</p>{% endif %}
@@ -66,8 +69,9 @@
       {{ lucide("chevrons-right") }}
     </button>
   </div>
+  {# Without scripts the slider cannot be dragged, so a plain button takes its place. #}
   <button type="submit" name="action" value="accept" class="primary">{{ t("authorize") }}</button>
-  <button type="submit" name="action" value="cancel" formnovalidate class="danger">{{ t("cancel") }}</button>
+  <button type="submit" name="action" value="cancel" formnovalidate>{{ t("cancel") }}</button>
 </form>
 {% if complaint_url %}<p class="foot"><a href="{{ complaint_url }}" rel="noopener noreferrer" target="_blank">{{ t("complaint") }}</a></p>{% endif %}
 {% endblock %}

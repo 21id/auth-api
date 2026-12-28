@@ -28,6 +28,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - compose stack (Hydra + Postgres, Mongo, Redis), CSP and CSRF protection, en/ru/uz UI.
 
 ### Changed
+- The sign-in page says that a typed nickname is confirmed in Telegram and lists every other method in a compact grid; a typed nickname carries over to school email and Face ID.
+- While waiting for Telegram or a code, "Other ways to sign in" starts over with another nickname or method at once. Leaving or cancelling no longer blocks the next try.
+- Consent has one action, the slider; the plain button is shown only without scripts.
 - Sign-in, consent and device pages use the 21ID brand: official logo, light and dark themes with a switch.
 - Sign-in and consent show the application icon, and remembered student accounts show the photo, nickname, and name with an account switch.
 - The hosted sign-in button offers both logo placements.

@@ -23,6 +23,7 @@
     const until = Date.now() + entry.expires_in * 1000;
     image.src = entry.image;
     image.hidden = false;
+    image.scrollIntoView({ block: "nearest" });
     announce.textContent = copy.wait;
     let shortcut;
     if (["http://localhost:8765", "http://127.0.0.1:8765"].includes(location.origin) && entry.demo_link) {

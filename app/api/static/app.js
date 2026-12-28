@@ -7,6 +7,24 @@
     if (image.complete) show();
   }
 
+  // On a phone the keyboard would cover the other ways to sign in.
+  const login = document.querySelector("[data-desktop-focus]");
+  if (login && matchMedia("(hover: hover) and (pointer: fine)").matches) login.focus();
+
+  // A typed nickname follows to the chosen method in the fragment, which no server sees.
+  for (const link of document.querySelectorAll("[data-carry-nickname]")) {
+    link.addEventListener("click", () => {
+      const nickname = login?.value.trim() ?? "";
+      link.hash = nickname && "nickname=" + encodeURIComponent(nickname);
+    });
+  }
+
+  const back = document.querySelector("[data-back]");
+  if (back && history.length > 1) {
+    back.hidden = false;
+    back.addEventListener("click", () => history.back());
+  }
+
   const pollEl = document.querySelector("[data-poll]");
   if (pollEl) {
     const id = pollEl.dataset.poll;

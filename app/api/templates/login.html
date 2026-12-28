@@ -29,33 +29,32 @@
   {% block login_fields %}
   <label for="login">{{ t("login_label") }}</label>
   <input id="login" name="login" type="text" required maxlength="64" autocomplete="username"
-         autocapitalize="none" spellcheck="false" aria-describedby="login-hint" autofocus>
+         autocapitalize="none" spellcheck="false" aria-describedby="login-hint" data-desktop-focus>
   <p id="login-hint" class="hint">{{ t("login_hint") }}</p>
-  <button type="submit" class="primary">{{ t("continue") }}</button>
+  <button type="submit" class="primary">{{ lucide("send") }}{{ t("continue_telegram") }}</button>
   {% endblock %}
 </form>
 {% if portal_links or client_id %}
-<section class="other-ways" aria-labelledby="other-ways-title">
+<section class="other-ways" aria-labelledby="other-ways-title"{% if client_id %}
+         data-qr-login data-challenge="{{ challenge }}" data-csrf="{{ csrf_token }}"
+         data-wait="{{ t('qr_wait') }}" data-expired="{{ t('qr_expired') }}"
+         data-denied="{{ t('qr_denied') }}" data-error="{{ t('qr_error') }}" data-retry="{{ t('qr_retry') }}"{% endif %}>
   <h2 id="other-ways-title">{{ t("other_ways") }}</h2>
   {% if client_id %}
-  <div class="qr-login" data-qr-login data-challenge="{{ challenge }}" data-csrf="{{ csrf_token }}"
-       data-wait="{{ t('qr_wait') }}" data-expired="{{ t('qr_expired') }}"
-       data-denied="{{ t('qr_denied') }}" data-error="{{ t('qr_error') }}" data-retry="{{ t('qr_retry') }}">
-    <button type="button" class="choice" data-qr-start>{{ lucide("qr-code") }}{{ t("qr_start") }}</button>
+  <div class="qr-panel">
     <img data-qr-image hidden alt="{{ t('qr_image') }}" width="200" height="200">
     <p class="hint qr-status" data-qr-status role="status"></p>
     <p class="visually-hidden" data-qr-announce aria-live="polite"></p>
   </div>
   {% endif %}
-  {% if portal_links %}
   <ul class="signin-methods">
-    <li><a class="choice" href="{{ portal_links.email }}">{{ lucide("mail") }}{{ t("signin_email") }}</a></li>
-    {% if portal_links.face %}<li><a class="choice" href="{{ portal_links.face }}">{{ lucide("scan-face") }}{{ t("signin_face") }}</a></li>{% endif %}
-    {% if portal_links.passkey %}<li><a class="choice" href="{{ portal_links.passkey }}">{{ lucide("fingerprint") }}{{ t("signin_passkey") }}</a></li>{% endif %}
-    {% if portal_links.id_card %}<li><a class="choice" href="{{ portal_links.id_card }}">{{ lucide("id-card") }}{{ t("signin_id_card") }}</a></li>{% endif %}
-    <li><a class="choice" href="{{ portal_links.telegram }}">{{ lucide("send") }}{{ t("signin_telegram") }}</a></li>
+    {% if portal_links and portal_links.face %}<li><a class="choice" href="{{ portal_links.face }}" data-carry-nickname>{{ lucide("scan-face") }}{{ t("signin_face") }}</a></li>{% endif %}
+    {% if portal_links %}<li><a class="choice" href="{{ portal_links.email }}" data-carry-nickname>{{ lucide("mail") }}{{ t("signin_email") }}</a></li>{% endif %}
+    {% if client_id %}<li><button type="button" class="choice" data-qr-start>{{ lucide("qr-code") }}{{ t("qr_start") }}</button></li>{% endif %}
+    {% if portal_links and portal_links.passkey %}<li><a class="choice" href="{{ portal_links.passkey }}">{{ lucide("fingerprint") }}{{ t("signin_passkey") }}</a></li>{% endif %}
+    {% if portal_links and portal_links.id_card %}<li><a class="choice" href="{{ portal_links.id_card }}">{{ lucide("id-card") }}{{ t("signin_id_card") }}</a></li>{% endif %}
+    {% if portal_links %}<li><a class="choice" href="{{ portal_links.telegram }}">{{ lucide("send") }}{{ t("signin_telegram") }}</a></li>{% endif %}
   </ul>
-  {% endif %}
 </section>
 {% endif %}
 {% endif %}
