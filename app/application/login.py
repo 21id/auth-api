@@ -213,7 +213,21 @@ class LoginService:
             return await self._reject(challenge, "The student cancelled the sign-in.")
 
     async def cancel_attempt(self, attempt_id: str, binding_token: str | None) -> str:
-        return await self.cancel((await self._owned(attempt_id, binding_token)).login_challenge)
+        attempt = await self._withdraw(await self._owned(attempt_id, binding_token))
+        return await self.cancel(attempt.login_challenge)
+
+    async def leave(self, attempt_id: str, binding_token: str | None) -> str:
+        """Withdraw an attempt; return the request URL that starts the sign-in over."""
+        attempt = await self._withdraw(await self._owned(attempt_id, binding_token))
+        if attempt.status is AttemptStatus.LOCKED:
+            raise AttemptLockedError
+        return await self.request_url(attempt.login_challenge)
+
+    async def _withdraw(self, attempt: Attempt) -> Attempt:
+        """Expire a pending attempt now, so it does not block the student's next one."""
+        if not attempt.is_open:
+            return attempt
+        return await self._transition(attempt.expire_if_due(attempt.expires_at))
 
     async def _reject(self, challenge: str, description: str) -> str:
         return await self._hydra.reject_login(

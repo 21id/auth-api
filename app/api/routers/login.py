@@ -134,6 +134,7 @@ async def attempt_page(
         consent_mode=attempt.consent_mode,
         is_pending=attempt.status is AttemptStatus.PENDING,
         is_approved=attempt.status is AttemptStatus.APPROVED,
+        is_locked=attempt.status is AttemptStatus.LOCKED,
         fail_key=_FAIL_KEYS.get(attempt.fail_reason) if attempt.fail_reason else None,
         fallbacks=view.fallbacks,
         remaining=remaining,
@@ -166,6 +167,14 @@ async def fallback(
         attempt_id, method, binding, context=request_context(request)
     )
     return redirect(f"/auth/login/attempt/{attempt.id}")
+
+
+@router.post("/attempt/{attempt_id}/restart", dependencies=[Depends(require_csrf)])
+async def restart_attempt(
+    request: Request, attempt_id: str, services: ServicesDep, binding: Binding = None
+) -> Response:
+    """Leave a waiting attempt and choose another nickname or method."""
+    return account_restart(request, await services.login.leave(attempt_id, binding))
 
 
 @router.post("/attempt/{attempt_id}/cancel", dependencies=[Depends(require_csrf)])

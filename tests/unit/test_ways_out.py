@@ -10,7 +10,13 @@ from fastapi import status
 
 from app.application.device import DeviceService
 from app.application.ports import ClientInfo
-from app.domain.errors import AttemptStateError, BindingError, NotFoundError, RateLimitedError
+from app.domain.errors import (
+    AttemptLockedError,
+    AttemptStateError,
+    BindingError,
+    NotFoundError,
+    RateLimitedError,
+)
 from app.infrastructure.hydra import HydraAdminClient
 from tests.fakes import STUDENT, FakeUsers
 from tests.unit.test_login_security import answer, start
@@ -54,6 +60,43 @@ async def test_only_the_browser_that_started_an_attempt_may_cancel_it(world: Wor
     with pytest.raises(BindingError):
         await world.login.cancel_attempt(flow.attempt.id, "another-browser")
     assert world.hydra.calls == []
+
+
+async def test_a_waiting_student_can_choose_another_way(client: AsyncClient, world: World) -> None:
+    world.settings.hydra_public_url = "https://hydra.example.org"
+    page = await client.get("/auth/login?login_challenge=lc")
+    form = {"csrf_token": csrf_of(page.text)}
+    waiting = await client.post(
+        "/auth/login", data={**form, "login_challenge": "lc", "login": "alice"}
+    )
+    attempt = waiting.headers["location"]
+    assert f'action="{attempt}/restart"' in (await client.get(attempt)).text
+
+    restarted = await client.post(f"{attempt}/restart", data=form)
+    assert restarted.headers["location"].startswith("https://hydra.example.org/oauth2/auth?")
+    # The abandoned attempt neither signs in nor blocks the next one.
+    again = await client.post(
+        "/auth/login", data={**form, "login_challenge": "lc2", "login": "alice"}
+    )
+    assert again.headers["location"].startswith("/auth/login/attempt/")
+    assert world.hydra.calls == []
+
+
+async def test_an_approval_after_leaving_does_nothing(world: World) -> None:
+    flow = await start(world)
+    await world.login.leave(flow.attempt.id, flow.binding_token)
+    await answer(world, flow)
+    with pytest.raises(AttemptStateError):
+        await world.login.complete(flow.attempt.id, flow.binding_token)
+
+
+async def test_only_the_owner_may_leave_and_never_a_reported_sign_in(world: World) -> None:
+    flow = await start(world)
+    with pytest.raises(BindingError):
+        await world.login.leave(flow.attempt.id, "another-browser")
+    await answer(world, flow, outcome="not_me", chosen=None)
+    with pytest.raises(AttemptLockedError):
+        await world.login.leave(flow.attempt.id, flow.binding_token)
 
 
 async def test_a_reported_sign_in_still_leads_back_to_the_app(world: World) -> None:

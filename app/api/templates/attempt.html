@@ -1,7 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ t("title_otp") if is_pending and not is_push else t("title_push") if is_pending else t("brand") }}{% endblock %}
 {% block head %}{% if is_pending and is_push %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endif %}{% endblock %}
-{% macro countdown(remaining) %}{% set parts = t("expires_label", n="@@").split("@@") %}<p class="muted">{{ parts[0] }}<span data-countdown="{{ remaining }}">{{ remaining }}</span>{{ parts[1] }}</p>{% endmacro %}
+{% macro countdown(remaining) %}{% set parts = t("expires_label", n="@@").split("@@") %}<p class="hint">{{ parts[0] }}<span data-countdown="{{ remaining }}">{{ remaining }}</span>{{ parts[1] }}</p>{% endmacro %}
+{% macro other_ways(primary=false) %}
+<form method="post" action="/auth/login/attempt/{{ attempt.id }}/restart">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit"{% if primary %} class="primary"{% endif %}>{{ t("other_ways") }}</button>
+</form>
+{% endmacro %}
 {% block content %}
 {% if is_approved %}
   {% from "icons.html" import icon as lucide %}<span class="done-mark">{{ lucide("check") }}</span>
@@ -15,13 +21,14 @@
   <h1>{{ t("push_title") }}</h1>
   <p>{{ t("push_text") }}</p>
   <p class="number">{{ attempt.number }}</p>
-  {% if consent_mode != "none" %}<p>{{ t("consent_" ~ consent_mode ~ "_hint") }}</p>{% endif %}
-  <p class="muted">{{ t("request_from") }}<br>
-    <strong>{% if origin.device %}{{ origin.device }} · {% endif %}{{ [origin.city, origin.country] | select | join(", ") or t("location_unknown") }}{% if origin.ip %} · {{ origin.ip }}{% endif %}</strong></p>
   <p class="waiting muted" data-poll="{{ attempt.id }}" role="status"><span class="spinner" aria-hidden="true"></span>{{ t("push_waiting") }}</p>
-  <noscript><p><a href="">{{ t("noscript_refresh") }}</a></p></noscript>
   {{ countdown(remaining) }}
+  <noscript><p><a href="">{{ t("noscript_refresh") }}</a></p></noscript>
+  {% if consent_mode != "none" %}<p>{{ t("consent_" ~ consent_mode ~ "_hint") }}</p>{% endif %}
+  <p class="request-origin">{{ t("request_from") }}<br>
+    <strong>{% if origin.device %}{{ origin.device }} · {% endif %}{{ [origin.city, origin.country] | select | join(", ") or t("location_unknown") }}{% if origin.ip %} · {{ origin.ip }}{% endif %}</strong></p>
   <p class="hint">{{ t("push_help") }}</p>
+  {{ other_ways() }}
 {% elif is_pending %}
   <h1>{{ t("otp_title") }}</h1>
   <span data-poll="{{ attempt.id }}" hidden></span>
@@ -35,6 +42,7 @@
     <button type="submit" class="primary">{{ t("continue") }}</button>
   </form>
   {{ countdown(remaining) }}
+  {{ other_ways() }}
 {% else %}
   {% if fallbacks %}
   <h1>{{ t(fail_key or "error_generic") }}</h1>
@@ -43,12 +51,14 @@
     <form method="post" action="/auth/login/attempt/{{ attempt.id }}/fallback">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="method" value="{{ method }}">
-      <button type="submit">{{ t("fb_" ~ method) }}</button>
+      <button type="submit"{% if loop.first %} class="primary"{% endif %}>{{ t("fb_" ~ method) }}</button>
     </form>
     {% endfor %}
+    {{ other_ways() }}
   {% else %}
   <h1>{{ t("signin_stopped") }}</h1>
   <p class="error" role="alert">{{ t(fail_key or "error_generic") }}</p>
+  {% if not is_locked %}{{ other_ways(primary=true) }}{% endif %}
   {% endif %}
 {% endif %}
 {% if not is_approved %}
