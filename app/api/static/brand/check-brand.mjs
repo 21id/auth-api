@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 21ID brand check. No dependencies. Usage: node check-brand.mjs [dir] [--config brand-check.json]
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -107,6 +107,8 @@ export function logoTextFindings(source) {
 }
 
 const globRe = (glob) =>
+  // The pattern comes from this repository's own brand-check.json, with metacharacters escaped.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   new RegExp(
     "^" + glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*\/?|\*/g, (s) => (s === "*" ? "[^/]*" : ".*")) + "$",
   );
@@ -173,7 +175,8 @@ export function check(root, configPath = join(root, "brand-check.json")) {
   return findings;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Real path: run through a symlink, a plain comparison would check nothing and exit 0.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const c = args.indexOf("--config");
   const config = c >= 0 ? resolve(args.splice(c, 2)[1]) : undefined;

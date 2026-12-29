@@ -86,3 +86,6 @@ addopts = "-ra --strict-markers --strict-config"
 [tool.coverage.run]
 source = ["app"]
 branch = true
+
+[tool.coverage.report]
+fail_under = 90
