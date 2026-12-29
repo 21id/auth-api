@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and suggestions
+    url: https://github.com/21id/community/discussions
+    about: Ask and propose ideas in the community discussions.
+  - name: Security problem
+    url: mailto:alex@sayfi.uz
+    about: Report privately. Never open a public issue.
