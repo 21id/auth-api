@@ -61,4 +61,7 @@ class ScopeInfo(BaseModel):
     descriptions: dict[str, str]
     sensitive: bool
     locked: bool = Field(description="Always granted; the student cannot switch it off.")
+    admin_granted: bool = Field(
+        description="Given to a named app by an administrator; an app cannot request it."
+    )
     provider: ScopeProvider | None = Field(description="Set for cross-app actions.")

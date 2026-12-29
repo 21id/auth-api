@@ -16,6 +16,7 @@ from app.api.web import (
     redirect,
     render,
     require_csrf,
+    restartable,
     settings_of,
 )
 from app.application.consent import ConsentPrompt
@@ -49,6 +50,7 @@ async def consent_page(request: Request, consent_challenge: str, services: Servi
         "consent.html",
         challenge=consent_challenge,
         client=client,
+        can_switch=restartable(result.consent.request_url),
         domain=result.domain,
         app=result.app,
         locked=result.locked,
@@ -59,7 +61,7 @@ async def consent_page(request: Request, consent_challenge: str, services: Servi
         user=result.user,
         account_language=result.user.language,
         login=result.user.login,
-        icon=client_icon(client.id),
+        icon=client_icon(client.id) if result.app.icon else "",
         photo=await photo_of(request, result.user.id),
         complaint_url=_complaint_url(request, client.id, result.user.language),
     )

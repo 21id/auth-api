@@ -17,11 +17,13 @@
 {% else %}
 <p class="error" role="alert">{{ t("unverified_text") }}</p>
 {% endif %}
+{% if can_switch %}
 <form method="post" action="/auth/login/switch">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="login_challenge" value="{{ challenge }}">
   <button type="submit" class="link">{{ t("change_account") }}</button>
 </form>
+{% endif %}
 {% else %}
 <form method="post" action="/auth/login">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

@@ -41,6 +41,14 @@ class UpstreamError(DomainError):
     """The OAuth server (Hydra) rejected or failed a request."""
 
 
+class LoginRestartRequiredError(DomainError):
+    """The login request allows no more attempts; the app must start a new one."""
+
+
+class DeviceRestartRequiredError(DomainError):
+    """A device code was already used; only a new code from the device can start over."""
+
+
 class RateLimitedError(DomainError):
     """Too many attempts were started or codes guessed; try again later."""
 

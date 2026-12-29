@@ -1,7 +1,7 @@
 """Consent orchestration: what the student agrees to share, and cancel."""
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
 from app.application.claims import CLI_SCOPES, FIRST_PARTY_SCOPES, AppProfile
@@ -78,6 +78,10 @@ class ConsentService:
         """Tell 21ID's own docs and CLI from other apps, by id and never by client metadata."""
         return client_id in {self._docs_client_id, self._cli_client_id}
 
+    async def app_profile(self, client_id: str) -> AppProfile:
+        """Return what the app's developer registered to be shown to students."""
+        return await self._actions.profile(client_id) if self._actions else AppProfile()
+
     async def scope_catalog(self) -> list[ScopeSpec]:
         """Built-in scopes plus approved cross-app actions."""
         catalog = list(self._claims.catalog.values())
@@ -127,7 +131,7 @@ class ConsentService:
             optional=tuple(s for s in specs.values() if not s.locked and not s.provider),
             actions=tuple(s for s in specs.values() if s.provider),
             ongoing="offline_access" in specs,
-            app=await self._actions.profile(consent.client.id) if self._actions else AppProfile(),
+            app=await self.app_profile(consent.client.id),
             user=user,
             first_party=self.is_first_party(consent.client.id),
         )
@@ -198,13 +202,20 @@ class ConsentService:
     async def _client_specs(
         self, client: ClientInfo, requested: Collection[str]
     ) -> dict[str, ScopeSpec]:
-        """Narrow the requested scopes to the ones this client is registered for."""
+        """Narrow the requested scopes to the ones this client is registered for.
+
+        The CLI cannot work without `apps:manage`, so for it the permission is part of signing
+        in; the client is known by the configured id, never by its name or the request.
+        """
         allowed = [s for s in requested if s in client.scopes]
         if client.id == self._cli_client_id:
             allowed = [s for s in allowed if s in CLI_SCOPES]
         elif client.id != self._docs_client_id:
             allowed = [s for s in allowed if s not in FIRST_PARTY_SCOPES]
-        return await self._specs(allowed, sandbox=client.is_sandbox)
+        specs = await self._specs(allowed, sandbox=client.is_sandbox)
+        if client.id == self._cli_client_id and "apps:manage" in specs:
+            specs["apps:manage"] = replace(specs["apps:manage"], locked=True)
+        return specs
 
     async def _grant(
         self,

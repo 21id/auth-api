@@ -41,7 +41,7 @@ class RedisAttemptLimiter:
         except RedisError as exc:
             msg = "redis unavailable"
             raise UpstreamError(msg) from exc
-        if count > limits.ip_starts:
+        if count > limits.starts_from(source):
             raise RateLimitedError
 
     async def begin(self, user_id: str, attempt_id: str, *, ttl: int, source: str) -> None:

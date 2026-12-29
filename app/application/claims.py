@@ -61,6 +61,7 @@ class AppProfile:
     tos_url: str = ""
     # The developer's own words on why each scope is needed.
     reasons: Mapping[str, str] = field(default_factory=dict)
+    icon: bool = False
 
 
 def _builtin(

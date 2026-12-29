@@ -59,11 +59,12 @@ class MongoAppActions:
     async def profile(self, client_id: str) -> AppProfile:
         app = await self._apps.find_one(
             {"$or": [{"_id": client_id}, {"test_client_id": client_id}]},
-            {"description": 1, "privacy_url": 1, "tos_url": 1, "scope_reasons": 1},
+            {"description": 1, "privacy_url": 1, "tos_url": 1, "scope_reasons": 1, "icon": 1},
         )
         if not app:
             return AppProfile()
         return AppProfile(
+            icon=bool(app.get("icon")),
             description=str(app.get("description") or ""),
             privacy_url=_https(app.get("privacy_url")),
             tos_url=_https(app.get("tos_url")),

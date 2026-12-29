@@ -14,7 +14,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.api.i18n import pick_language, translate
 from app.config import Settings
-from app.domain.errors import UpstreamError
+from app.domain.errors import DeviceRestartRequiredError, UpstreamError
 from app.domain.signing import derive_key
 
 BASE = Path(__file__).parent
@@ -118,7 +118,14 @@ async def require_csrf(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid CSRF token")
 
 
+def restartable(request_url: str) -> bool:
+    """Tell an app's request, which can be sent again, from a device code, which is spent."""
+    return urlsplit(request_url).path != "/oauth2/device/verify"
+
+
 def account_restart(request: Request, request_url: str) -> RedirectResponse:
+    if not restartable(request_url):
+        raise DeviceRestartRequiredError
     settings = settings_of(request)
     issuer = urlsplit(settings.hydra_public_url)
     original = urlsplit(request_url)

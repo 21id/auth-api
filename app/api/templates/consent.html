@@ -28,7 +28,7 @@
 
   <div class="account-row">
     {% include "account.html" %}
-    <button type="submit" name="action" value="switch" formnovalidate class="link">{{ t("change_account") }}</button>
+    {% if can_switch %}<button type="submit" name="action" value="switch" formnovalidate class="link">{{ t("change_account") }}</button>{% endif %}
   </div>
 
   {% if client.is_sandbox %}<p class="sandbox">{{ t("sandbox_signin") }}</p>{% endif %}
@@ -44,7 +44,9 @@
 
   <section class="box">
     <h2>{{ lucide("user-round") }}{{ t("group_account") }}</h2>
-    {% if locked %}<ul class="scopes">{% for scope in locked %}<li>{{ scope.title(lang) }}</li>{% endfor %}</ul>{% endif %}
+    {% if locked %}<ul class="scopes">{% for scope in locked %}<li>{{ scope.title(lang) }}{% if scope.sensitive %} <b class="sensitive">{{ t("sensitive") }}</b>
+      <small>{{ scope.description(lang) }}</small>
+      <small>{{ t("needed", cancel=t("cancel")) }}</small>{% endif %}</li>{% endfor %}</ul>{% endif %}
     {% if optional %}<hr><strong>{{ t("optional") }}</strong>{% endif %}
     {% for scope in optional %}{{ option(scope, scope.title(lang)) }}{% endfor %}
     <p class="hint">{{ t("ongoing" if ongoing else "once") }}</p>

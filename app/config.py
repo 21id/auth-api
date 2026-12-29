@@ -15,6 +15,14 @@ _DEV_SESSION_SECRET = "dev-only-session-secret-change-me-0123456789ab"  # noqa: 
 _OBJECT_ID_HEX_LEN = 24
 
 
+def _networks(name: str, value: str) -> tuple[IPv4Network | IPv6Network, ...]:
+    networks = tuple(ip_network(item, strict=False) for item in value.replace(",", " ").split())
+    if any(network.prefixlen == 0 for network in networks):
+        msg = f"{name} must not cover every address"
+        raise ValueError(msg)
+    return networks
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -79,12 +87,15 @@ class Settings(BaseSettings):
     push_ttl_seconds: int = Field(default=120, ge=30)
     otp_ttl_seconds: int = Field(default=300, ge=60)
     otp_max_tries: int = Field(default=5, ge=1)
-    max_attempts_per_challenge: int = Field(default=3, ge=1)
+    max_attempts_per_challenge: int = Field(default=5, ge=1)
 
     # Throttles (Redis), per source IP and per source+student: one open attempt, N starts per
     # window, cool-down after "not me". Unfamiliar sources also share a budget per student.
     limit_ip_starts: int = Field(default=30, ge=1)
     limit_ip_window_seconds: int = Field(default=600, ge=1)
+    # Comma-separated CIDRs of campus networks, where many students share one address.
+    campus_networks: str = ""
+    campus_ip_multiplier: int = Field(default=10, ge=1, le=100)
     limit_user_starts: int = Field(default=5, ge=1)
     limit_user_window_seconds: int = Field(default=600, ge=1)
     limit_target_starts: int = Field(default=10, ge=1)
@@ -113,18 +124,13 @@ class Settings(BaseSettings):
             not_me_cooldown_max_seconds=self.not_me_cooldown_max_seconds,
             otp_failure_budget=self.otp_failure_budget,
             otp_failure_window_seconds=self.otp_failure_window_seconds,
+            campus_networks=_networks("campus_networks", self.campus_networks),
+            campus_ip_multiplier=self.campus_ip_multiplier,
         )
 
     @cached_property
     def trusted_proxy_networks(self) -> tuple[IPv4Network | IPv6Network, ...]:
-        networks = tuple(
-            ip_network(value, strict=False)
-            for value in self.trusted_proxies.replace(",", " ").split()
-        )
-        if any(network.prefixlen == 0 for network in networks):
-            msg = "trusted_proxies must not trust every address"
-            raise ValueError(msg)
-        return networks
+        return _networks("trusted_proxies", self.trusted_proxies)
 
     @property
     def cookie_secure(self) -> bool:
@@ -157,6 +163,7 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         self._check_hardware()
         # Parsing also rejects a bad list at startup.
+        _networks("campus_networks", self.campus_networks)
         if not self.trusted_proxy_networks and self.cookie_secure:
             msg = (
                 "TRUSTED_PROXIES is required in staging and production: list the CIDRs of your"

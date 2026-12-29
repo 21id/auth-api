@@ -1,12 +1,14 @@
 """Hydra login handler: login -> attempt page -> (poll | code) -> complete."""
 
+import hashlib
 from datetime import UTC, datetime
 from typing import Annotated
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Form, Request, Response
 
 from app.api.context import request_context
-from app.api.deps import ServicesDep
+from app.api.deps import ServicesDep, get_services
 from app.api.routers.portal import bind_portal, photo_of, signin_links
 from app.api.web import (
     BINDING_COOKIE,
@@ -16,6 +18,7 @@ from app.api.web import (
     redirect,
     render,
     require_csrf,
+    restartable,
     set_cookie,
     settings_of,
 )
@@ -25,6 +28,38 @@ from app.domain.attempt import AttemptStatus, FailReason
 router = APIRouter(prefix="/login", tags=["login"], include_in_schema=False)
 
 Binding = Annotated[str | None, Cookie(alias=BINDING_COOKIE)]
+
+# Set by the portal on this host. Its presence only decides where to ask; the portal checks it.
+PORTAL_SESSION_COOKIE = "__Host-21id"
+# The challenge whose methods page was already asked for in this browser.
+ASKED_COOKIE = "signin_asked"
+
+
+def _asked(challenge: str) -> str:
+    return hashlib.sha256(challenge.encode()).hexdigest()
+
+
+def _use_portal_session(request: Request, prompt: LoginPrompt) -> bool:
+    """Send a signed-in browser to the portal once, unless the app wants a new proof."""
+    login = prompt.login
+    url = urlsplit(login.request_url)
+    params = parse_qs(url.query, keep_blank_values=True)
+    return (
+        PORTAL_SESSION_COOKIE in request.cookies
+        and request.cookies.get(ASKED_COOKIE) != _asked(login.challenge)
+        and not login.skip
+        and login.client.id != settings_of(request).portal_client_id
+        and url.path == "/oauth2/auth"
+        and "prompt" not in params
+        and "max_age" not in params
+    )
+
+
+def _mark_asked(request: Request, response: Response, challenge: str) -> None:
+    set_cookie(
+        response, settings_of(request), ASKED_COOKIE, _asked(challenge), max_age=BINDING_MAX_AGE
+    )
+
 
 _FAIL_KEYS = {
     FailReason.WRONG_NUMBER: "failed_wrong_number",
@@ -38,13 +73,15 @@ _FAIL_KEYS = {
 async def _prompt_page(request: Request, prompt: LoginPrompt) -> Response:
     user = prompt.user
     settings = settings_of(request)
+    client_id = prompt.login.client.id
+    app = await get_services(request).consent.app_profile(client_id)
     response = render(
         request,
         "login.html",
         challenge=prompt.login.challenge,
         client_id=prompt.login.client.id,
         client_name=prompt.login.client.name,
-        icon=client_icon(prompt.login.client.id),
+        icon=client_icon(client_id) if app.icon else "",
         portal_links=signin_links(
             prompt.login.challenge,
             prompt.login.request_url,
@@ -53,6 +90,7 @@ async def _prompt_page(request: Request, prompt: LoginPrompt) -> Response:
             id_card=bool(settings.hardware_reader_token),
         ),
         remembered=prompt.login.skip,
+        can_switch=restartable(prompt.login.request_url),
         # The portal's own sign-in has no app to cancel back to.
         is_portal=prompt.login.client.id == settings.portal_client_id,
         user=user,
@@ -68,6 +106,11 @@ async def _prompt_page(request: Request, prompt: LoginPrompt) -> Response:
 async def login_page(request: Request, login_challenge: str, services: ServicesDep) -> Response:
     result = await services.login.begin(login_challenge, show_account=True)
     if isinstance(result, LoginPrompt):
+        if _use_portal_session(request, result):
+            response = redirect("/signin?" + urlencode({"challenge": login_challenge}))
+            _mark_asked(request, response, login_challenge)
+            await bind_portal(request, response, login_challenge)
+            return response
         return await _prompt_page(request, result)
     return redirect(result.url)
 
@@ -78,12 +121,14 @@ async def login_submit(
     services: ServicesDep,
     login_challenge: Annotated[str, Form()],
     login: Annotated[str, Form(max_length=64)],
+    binding: Binding = None,
 ) -> Response:
     flow = await services.login.submit_login(
         login_challenge,
         login,
         context=request_context(request),
         locale="",
+        binding_token=binding,
     )
     response = redirect(f"/auth/login/attempt/{flow.attempt.id}")
     set_cookie(
@@ -174,7 +219,12 @@ async def restart_attempt(
     request: Request, attempt_id: str, services: ServicesDep, binding: Binding = None
 ) -> Response:
     """Leave a waiting attempt and choose another nickname or method."""
-    return account_restart(request, await services.login.leave(attempt_id, binding))
+    challenge = await services.login.leave(attempt_id, binding)
+    if not await services.login.has_attempts_left(challenge):
+        return account_restart(request, await services.login.request_url(challenge))
+    response = redirect("/auth/login?" + urlencode({"login_challenge": challenge}))
+    _mark_asked(request, response, challenge)
+    return response
 
 
 @router.post("/attempt/{attempt_id}/cancel", dependencies=[Depends(require_csrf)])

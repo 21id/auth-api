@@ -30,9 +30,9 @@ from app.domain.errors import (
     AttemptStateError,
     BindingError,
     FallbackNotAllowedError,
+    LoginRestartRequiredError,
     MethodUnavailableError,
     NotFoundError,
-    RateLimitedError,
     UpstreamError,
     UserNotVerifiedError,
 )
@@ -99,6 +99,19 @@ def decoy_user(login: str) -> UserView:
     """Build a stand-in with stable limits: unknown nicknames behave like registered ones."""
     key = hashlib.sha256(f"decoy:{login}".encode()).hexdigest()[:24]
     return UserView(id=key, login=login, is_verified=False, telegram_id=0)
+
+
+def _methods_of_flow(attempts: list[Attempt], attempt_id: str) -> set[str]:
+    """Return the methods used since this flow began: one nickname form and its fallbacks."""
+    previous = {a.id: a.previous_id for a in attempts}
+
+    def root(key: str) -> str:
+        while parent := previous.get(key):
+            key = parent
+        return key
+
+    start = root(attempt_id)
+    return {a.method for a in attempts if root(a.id) == start}
 
 
 def _origin(context: RequestContext) -> dict[str, str | None]:
@@ -217,11 +230,23 @@ class LoginService:
         return await self.cancel(attempt.login_challenge)
 
     async def leave(self, attempt_id: str, binding_token: str | None) -> str:
-        """Withdraw an attempt; return the request URL that starts the sign-in over."""
+        """Withdraw an attempt; return its challenge, on which another one may start."""
         attempt = await self._withdraw(await self._owned(attempt_id, binding_token))
         if attempt.status is AttemptStatus.LOCKED:
             raise AttemptLockedError
-        return await self.request_url(attempt.login_challenge)
+        return attempt.login_challenge
+
+    async def has_attempts_left(self, challenge: str) -> bool:
+        existing = await self._attempts.by_challenge(challenge)
+        return len(existing) < self._policy.max_attempts_per_challenge
+
+    async def _replace_open(self, challenge: str, binding_token: str) -> None:
+        """Withdraw what this browser left open: the student went back and starts again."""
+        for attempt in await self._attempts.by_challenge(challenge):
+            if attempt.is_open and hmac.compare_digest(
+                attempt.binding_hash, hash_binding(binding_token)
+            ):
+                await self._withdraw(attempt)
 
     async def _withdraw(self, attempt: Attempt) -> Attempt:
         """Expire a pending attempt now, so it does not block the student's next one."""
@@ -244,24 +269,28 @@ class LoginService:
         *,
         context: RequestContext,
         locale: str,
+        binding_token: str | None = None,
     ) -> StartedFlow:
+        """`binding_token` is the browser's previous one: only it may replace its attempt."""
         await self._limiter.admit_source(source_of(context.ip))
+        if binding_token:
+            await self._replace_open(challenge, binding_token)
         name = login_name.strip().lower()
         user = await self._users.get_by_login(name)
         # Unknown and unverified look the same: a nickname must not reveal registration.
         if user is None or not user.is_verified:
             user = decoy_user(name)
-        binding_token = secrets.token_urlsafe(32)
+        new_token = secrets.token_urlsafe(32)
         method = self._registry.get(self._policy.primary)
         attempt = await self._start(
             user,
             method,
             challenge,
-            binding_hash=hash_binding(binding_token),
+            binding_hash=hash_binding(new_token),
             context=context,
             locale=locale,
         )
-        return StartedFlow(attempt, binding_token)
+        return StartedFlow(attempt, new_token)
 
     async def fallback(
         self,
@@ -297,7 +326,7 @@ class LoginService:
         fallbacks: tuple[str, ...] = ()
         if self._policy.allows_fallback(attempt.fail_reason):
             existing = await self._attempts.by_challenge(attempt.login_challenge)
-            used = {a.method for a in existing}
+            used = _methods_of_flow(existing, attempt.id)
             if len(existing) < self._policy.max_attempts_per_challenge:
                 fallbacks = tuple(
                     m.id
@@ -501,7 +530,7 @@ class LoginService:
             raise AttemptStateError
         try:
             # Holding the slot, so no parallel start can change what is counted here.
-            await self._check_challenge_budget(challenge, method)
+            await self._check_challenge_budget(challenge, method, attempt.previous_id)
             ttl = int((attempt.expires_at - now).total_seconds()) + 1
             await self._limiter.begin(attempt.user_id, attempt.id, ttl=ttl, source=source)
             # Persist first: the bot's answer may arrive before publish() returns.
@@ -514,13 +543,15 @@ class LoginService:
             await self._attempts.release(challenge, attempt.id)
             raise
 
-    async def _check_challenge_budget(self, challenge: str, method: AuthMethod) -> None:
-        """At most one attempt per method and a small total per login challenge."""
+    async def _check_challenge_budget(
+        self, challenge: str, method: AuthMethod, previous_id: str | None
+    ) -> None:
+        """At most one attempt per method and flow, and a small total per login challenge."""
         existing = await self._attempts.by_challenge(challenge)
-        if any(a.method == method.id for a in existing):
+        if previous_id and method.id in _methods_of_flow(existing, previous_id):
             raise MethodUnavailableError(method.id)
         if len(existing) >= self._policy.max_attempts_per_challenge:
-            raise RateLimitedError
+            raise LoginRestartRequiredError
 
     async def _owned(self, attempt_id: str, binding_token: str | None) -> Attempt:
         attempt = await self._attempts.get(attempt_id)

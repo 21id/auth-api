@@ -19,6 +19,7 @@ async def scope_catalog(response: Response, services: ServicesDep) -> list[Scope
             descriptions=dict(spec.descriptions),
             sensitive=spec.sensitive,
             locked=spec.locked,
+            admin_granted=spec.admin_granted,
             provider=ScopeProvider(app_id=spec.provider.app_id, name=spec.provider.name)
             if spec.provider
             else None,
