@@ -188,7 +188,7 @@ class FakeLimiter:
         return self.counts[key]
 
     async def admit_source(self, source: str) -> None:
-        if source and self._hit(f"ip:{source}") > self.limits.ip_starts:
+        if source and self._hit(f"ip:{source}") > self.limits.starts_from(source):
             raise RateLimitedError
 
     async def check_open(self, user_id: str, source: str) -> None:
@@ -265,6 +265,7 @@ class FakeHydra:
         self.gone = False
         self.fail_accept = False
         self.wrong_code = False
+        self.request_url = REQUEST_URL
 
     def _check(self) -> None:
         if self.gone:
@@ -276,7 +277,7 @@ class FakeHydra:
         return LoginChallenge(
             challenge=challenge,
             client=self.client,
-            request_url=REQUEST_URL,
+            request_url=self.request_url,
             requested_scope=self.scopes,
             skip=self.skip,
             subject=STUDENT.id if self.skip else "",
@@ -299,7 +300,7 @@ class FakeHydra:
             challenge=challenge,
             subject=STUDENT.id,
             client=self.client,
-            request_url=REQUEST_URL,
+            request_url=self.request_url,
             requested_scope=self.scopes,
             skip=self.skip,
             auth_time=self.auth_time,

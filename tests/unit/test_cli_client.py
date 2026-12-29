@@ -12,6 +12,8 @@ from app.main import create_app
 from app.register_cli import client_definition, register
 
 if TYPE_CHECKING:
+    from httpx import AsyncClient
+
     from tests.conftest import World
 
 CLI = "21id-cli"
@@ -28,12 +30,8 @@ async def test_cli_gets_only_its_own_scopes_even_if_registered_for_more(world: W
     as_client(world, CLI, *ALLOWED, *extra)
     prompt = await world.consent.begin("cc")
     assert isinstance(prompt, ConsentPrompt)
-    assert [s.name for s in (*prompt.locked, *prompt.optional)] == [
-        "openid",
-        "profile",
-        "offline_access",
-        "apps:manage",
-    ]
+    assert [s.name for s in prompt.locked] == ["openid", "profile", "apps:manage"]
+    assert [s.name for s in prompt.optional] == ["offline_access"]
     await world.consent.accept("cc", [*ALLOWED, *extra])
     call = world.hydra.calls[-1][1]
     assert call["grant_scope"] == ALLOWED
@@ -41,10 +39,33 @@ async def test_cli_gets_only_its_own_scopes_even_if_registered_for_more(world: W
     assert call["remember"] is False
 
 
-async def test_apps_manage_is_refused_to_other_clients(world: World) -> None:
+async def test_cli_needs_apps_manage_but_not_ongoing_access(world: World) -> None:
+    as_client(world, CLI, *ALLOWED)
+    await world.consent.accept("cc", [])
+    assert world.hydra.calls[-1][1]["grant_scope"] == ["openid", "profile", "apps:manage"]
+
+
+async def test_cli_consent_page_lists_apps_manage_without_a_checkbox(
+    client: AsyncClient, world: World
+) -> None:
+    as_client(world, CLI, *ALLOWED)
+    page = await client.get("/auth/consent", params={"consent_challenge": "cc", "lang": "en"})
+    assert "Manage your apps" in page.text
+    assert "Needed for this sign-in. To refuse, press Cancel." in page.text
+    assert 'value="apps:manage"' not in page.text
+    assert 'value="offline_access"' in page.text
+    assert "checked" not in page.text
+
+
+# `as_client` names every client "21ID CLI": copying the name must buy nothing.
+async def test_an_app_that_copies_the_cli_name_cannot_get_apps_manage(
+    client: AsyncClient, world: World
+) -> None:
     as_client(world, "someone-else", *ALLOWED)
+    page = await client.get("/auth/consent", params={"consent_challenge": "cc", "lang": "en"})
+    assert "Manage your apps" not in page.text
     await world.consent.accept("cc", ALLOWED)
-    assert "apps:manage" not in world.hydra.calls[-1][1]["grant_scope"]
+    assert world.hydra.calls[-1][1]["grant_scope"] == ["openid", "profile", "offline_access"]
 
 
 async def test_admin_granted_scope_is_marked_on_consent(world: World) -> None:

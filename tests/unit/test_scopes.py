@@ -200,3 +200,20 @@ async def test_only_the_docs_client_token_carries_the_sign_in_time(world: World)
     world.hydra.auth_time = None
     await world.consent.accept("cc", [])
     assert world.hydra.calls[-1][1]["access_token"] is None
+
+
+@pytest.mark.parametrize(
+    "path", ["/auth/consent?consent_challenge=cc", "/auth/login?login_challenge=c"]
+)
+@pytest.mark.parametrize("icon", [False, True])
+async def test_icon_is_requested_only_for_an_app_that_has_one(
+    client: AsyncClient, world: World, path: str, *, icon: bool
+) -> None:
+    app_id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    world.hydra.client = replace(world.hydra.client, id=app_id)
+    actions = Actions()
+    actions.profile = AsyncMock(return_value=AppProfile(icon=icon))
+    world.consent._actions = actions
+    page = await client.get(path)
+    assert page.status_code == 200
+    assert (f"/api/icons/{app_id}" in page.text) is icon

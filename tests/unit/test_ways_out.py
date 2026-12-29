@@ -73,7 +73,7 @@ async def test_a_waiting_student_can_choose_another_way(client: AsyncClient, wor
     assert f'action="{attempt}/restart"' in (await client.get(attempt)).text
 
     restarted = await client.post(f"{attempt}/restart", data=form)
-    assert restarted.headers["location"].startswith("https://hydra.example.org/oauth2/auth?")
+    assert restarted.headers["location"] == "/auth/login?login_challenge=lc"
     # The abandoned attempt neither signs in nor blocks the next one.
     again = await client.post(
         "/auth/login", data={**form, "login_challenge": "lc2", "login": "alice"}
