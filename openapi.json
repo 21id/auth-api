@@ -377,6 +377,11 @@
             "title": "Locked",
             "description": "Always granted; the student cannot switch it off."
           },
+          "admin_granted": {
+            "type": "boolean",
+            "title": "Admin Granted",
+            "description": "Given to a named app by an administrator; an app cannot request it."
+          },
           "provider": {
             "anyOf": [
               {
@@ -396,6 +401,7 @@
           "descriptions",
           "sensitive",
           "locked",
+          "admin_granted",
           "provider"
         ],
         "title": "ScopeInfo"
