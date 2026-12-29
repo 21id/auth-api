@@ -5,6 +5,11 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Signing in 21ID CLI now lists "Manage your apps" as needed, with Cancel to refuse; ongoing access stays optional. Sign-in pages request an app icon only when the app has one.
+- An open student portal session is offered first when an app starts a sign-in; consent is still asked. `prompt` and `max_age` keep the sign-in page.
+- Going back, correcting a nickname or choosing another way continues the same sign-in, also for devices.
+- `CAMPUS_NETWORKS` raises per-address limits where many students share an address.
+- `admin_granted` in the permission catalog.
 - Built-in `21id-cli` client (device flow, `apps:manage`, consent asked every time), registered with `python -m app.register_cli`; the device page warns about codes sent by others and, with the device endpoint relayed, shows where the request came from.
 - Permissions `school:students:read` (granted by an administrator) and a fuller `school:read` description.
 - Sign-in requests show the device, IP and place; `TRUSTED_PROXIES` and an optional local GeoIP database (`GEOIP_DATABASE_PATH`).

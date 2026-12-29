@@ -9,6 +9,11 @@ subjects.
 - `TRUSTED_PROXIES`: CIDRs of the reverse proxies. `X-Forwarded-For` is read only from
   them, and every limit and audit entry uses the result. Required in staging and
   production, otherwise everyone behind the proxy shares one address.
+- `CAMPUS_NETWORKS`: CIDRs of campus networks, where many students share one address. Only
+  the per-address limits grow there, by `CAMPUS_IP_MULTIPLIER`; per-student limits stay. Set
+  the same list in web-app.
+- `MAX_ATTEMPTS_PER_CHALLENGE`: 5 by default. "Back" and "Other ways" continue the same login
+  request, so an older value of 3 ends sign-ins early.
 - `CLI_CLIENT_ID`, `PORTAL_CLIENT_ID`: run `python -m app.register_cli` on each deployment to
   create or update both clients. The student portal signs in through these pages; its redirect
   URI is `<PORTAL_ORIGIN>/api/signin/callback`, so run it before deploying web-app.
