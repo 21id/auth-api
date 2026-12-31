@@ -18,6 +18,8 @@ class UserView:
     personal_email: str | None = None
     phone: str | None = None
     language: str | None = None
+    # "adm" or "sup" for staff without a School 21 login; None for students. Grants no rights.
+    account_type: str | None = None
 
 
 class UserRepository(Protocol):

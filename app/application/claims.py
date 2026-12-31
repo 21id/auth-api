@@ -91,6 +91,7 @@ DEFAULT_CATALOG: dict[str, ScopeSpec] = {
             "preferred_username",
             "given_name",
             "family_name",
+            "account_type",
             locked=True,
         ),
         _builtin("s21:campus", "campus", "wave", "parallel"),
@@ -129,6 +130,7 @@ _CLAIM_SOURCE: dict[str, str] = {
     "phone": "phone",
     "phone_number": "phone",
     "telegram_id": "telegram_id",
+    "account_type": "account_type",
 }
 
 _SANDBOX_VALUES: dict[str, object] = {
@@ -141,6 +143,8 @@ _SANDBOX_VALUES: dict[str, object] = {
     "personal_email": "student@example.invalid",
     "phone": "+12025550100",
     "telegram_id": 0,
+    # The made-up user is a student.
+    "account_type": None,
 }
 
 

@@ -95,7 +95,7 @@ count as recent; `prompt=login` gives a new value.
 
 ## Data
 
-- `user` (bot-owned, read-only): `_id` = public `sub`, `nickname`, `name`, `surname`, `campus`, `wave_name`, `parallel`, `personal_email`, `phone_number`, `telegram_id`, `is_verified`, `language`.
+- `user` (bot-owned, read-only): `_id` = public `sub`, `nickname`, `name`, `surname`, `campus`, `wave_name`, `parallel`, `personal_email`, `phone_number`, `telegram_id`, `is_verified`, `language`, `account_type` (`adm` or `sup` for staff without a School 21 login, absent for students; grants no rights).
 - `auth_attempt` (TTL-indexed) and `audit` (this service).
 - Consent claims are put into the ID token by scope. Only known scopes that are registered for the client are granted; Hydra stores the grant, so introspection returns exactly it.
 - Cross-app scopes (`app_actions`, owned by web-app) are read-only here; unapproved ones work for sandbox clients only.

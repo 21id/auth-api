@@ -31,6 +31,7 @@ _USER_FIELDS = {
     "personal_email": 1,
     "phone_number": 1,
     "language": 1,
+    "account_type": 1,
     "deletion_locked_at": 1,
 }
 
@@ -54,6 +55,7 @@ def user_from_document(doc: dict[str, Any]) -> UserView:
         personal_email=doc.get("personal_email"),
         phone=doc.get("phone_number"),
         language=doc.get("language"),
+        account_type=doc.get("account_type"),
     )
 
 
