@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- Minimal public OIDC client (auth code + PKCE) for local testing. Serve on http://127.0.0.1:9999/ -->
+<meta charset="utf-8">
+<title>Demo app · Sign in with 21ID</title>
+<body style="font:16px system-ui;max-width:40rem;margin:3rem auto;padding:0 1rem">
+<h1>Demo app</h1>
+<button id="login">Sign in with 21ID</button>
+<pre id="out"></pre>
+<script>
+const ISSUER = "http://127.0.0.1:4444", CLIENT = "demo-html", REDIRECT = "http://127.0.0.1:9999/";
+const out = document.getElementById("out");
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const rnd = () => b64(crypto.getRandomValues(new Uint8Array(32)));
+
+document.getElementById("login").onclick = async () => {
+  const verifier = rnd(), state = rnd();
+  sessionStorage.setItem("pkce", JSON.stringify({ verifier, state }));
+  const challenge = b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  location = ISSUER + "/oauth2/auth?" + new URLSearchParams({
+    response_type: "code", client_id: CLIENT, redirect_uri: REDIRECT,
+    scope: "openid profile s21:campus telegram", state,
+    code_challenge: challenge, code_challenge_method: "S256",
+  });
+};
+
+(async () => {
+  const q = new URLSearchParams(location.search);
+  if (q.get("error")) return (out.textContent = "Error: " + q.get("error") + "\n" + (q.get("error_description") || ""));
+  if (!q.get("code")) return;
+  const { verifier, state } = JSON.parse(sessionStorage.getItem("pkce") || "{}");
+  history.replaceState(null, "", REDIRECT);
+  if (q.get("state") !== state) return (out.textContent = "State mismatch");
+  const tok = await (await fetch(ISSUER + "/oauth2/token", {
+    method: "POST",
+    body: new URLSearchParams({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: REDIRECT, client_id: CLIENT, code_verifier: verifier }),
+  })).json();
+  if (!tok.access_token) return (out.textContent = JSON.stringify(tok, null, 2));
+  const user = await (await fetch(ISSUER + "/userinfo", { headers: { Authorization: "Bearer " + tok.access_token } })).json();
+  const idToken = JSON.parse(atob(tok.id_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+  out.textContent = "Signed in.\n\nuserinfo:\n" + JSON.stringify(user, null, 2) + "\n\nid_token:\n" + JSON.stringify(idToken, null, 2);
+})();
+</script>
+</body>

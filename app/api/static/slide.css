@@ -1,0 +1,17 @@
+.slide { position: relative; width: 100%; height: 52px; margin-top: 16px; border-radius: var(--id21-radius-card); background: var(--id21-field); border: 1px solid var(--id21-line); overflow: hidden; touch-action: pan-y; user-select: none; }
+.slide-label { position:absolute; inset:0 16px 0 56px; align-content:center; text-align:right; color:var(--id21-muted); font-size:clamp(.82rem, 4vw, 1rem); line-height:1.2; overflow:hidden; pointer-events:none; transition:opacity .18s ease; }
+.slide-fill { position: absolute; inset: 4px auto 4px 4px; width: 42px; border-radius: var(--id21-radius-control); background: var(--id21-accent-soft); opacity: 0; pointer-events: none; transition:width .18s ease, opacity .18s ease; }
+.knob { position: absolute; top: 4px; left: 4px; width: 42px; min-height: 42px; height: 42px; margin: 0; padding: 0; border-radius: var(--id21-radius-control); background: var(--id21-action); display: grid; place-items: center; border: 0; cursor: grab; touch-action: none; transition:left .18s ease; }
+.knob:focus-visible { outline-offset:-4px; outline-color:var(--id21-action-ink); }
+.knob svg { width: 24px; height: 24px; color: var(--id21-action-ink); }
+.slide.dragging .knob { cursor: grabbing; }
+.slide.dragging .knob, .slide.dragging .slide-fill { transition:none; }
+.slide.dragging .slide-fill, .slide.done .slide-fill { opacity: 1; }
+.slide.dragging .slide-label { opacity: .4; }
+.slide.done .slide-fill { width: calc(100% - 8px) !important; }
+.slide.done .knob { left: calc(100% - 46px) !important; background: transparent; }
+.slide.done .slide-label { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .slide .knob, .slide-fill, .slide-label { transition:none; }
+}
+.slide .knob:hover:not(:disabled), .slide .knob:active:not(:disabled) { transform: none; }

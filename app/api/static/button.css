@@ -1,0 +1,32 @@
+.id21-sign-in {
+  all: initial;
+  box-sizing: border-box;
+  display: inline-block;
+  width: min(100%, 264px);
+  aspect-ratio: 617 / 112;
+  vertical-align: middle;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #0c8ce9 url("button-1.svg") center / contain no-repeat;
+  color: transparent;
+  font-size: 0;
+  cursor: pointer;
+  transition: transform 160ms ease, filter 160ms ease;
+}
+.id21-sign-in-2 {
+  width: min(100%, 220px);
+  aspect-ratio: 513 / 112;
+  background-image: url("button-2.svg");
+}
+.id21-sign-in:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.id21-sign-in:active:not(:disabled) { transform: scale(.97); }
+.id21-sign-in:focus-visible { outline: 3px solid #0c8ce9; outline-offset: 4px; }
+.id21-sign-in:disabled { cursor: wait; opacity: .65; }
+.id21-sign-in-status:not(:empty) { display: block; margin-top: .5rem; font: .875rem/1.4 system-ui, sans-serif; }
+@media (forced-colors: active) {
+  .id21-sign-in { forced-color-adjust: none; }
+  .id21-sign-in:focus-visible { outline-color: Highlight; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .id21-sign-in { transition: none; transform: none !important; }
+}

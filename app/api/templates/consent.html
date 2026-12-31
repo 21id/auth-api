@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}{{ t("sign_in") }} {{ client.name }}{% endblock %}
+{% block content %}
+{% from "icons.html" import icon as lucide %}
+{% macro option(scope, label) %}
+<label class="scope-option">
+  <input type="checkbox" name="scope" value="{{ scope.name }}">
+  <span class="scope-check" aria-hidden="true">{{ lucide("check") }}</span>
+  <span>{{ label }}{% if scope.sensitive %} <b class="sensitive">{{ t("sensitive") }}</b>{% endif %}{% if scope.admin_granted %} <b class="sensitive">{{ t("admin_granted") }}</b>{% endif %}
+    {% if scope.description(lang) %}<small>{{ scope.description(lang) }}</small>{% endif %}
+    {% if app.reasons.get(scope.name) %}<small>{{ t("app_reason", reason=app.reasons[scope.name]) }}</small>{% endif %}</span>
+</label>
+{% endmacro %}
+<form id="consent-form" method="post" action="/auth/consent" class="consent" data-slide-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="consent_challenge" value="{{ challenge }}">
+
+  {% include "client_icon.html" %}
+
+  <h1 class="title">{{ t("sign_in") }} <span class="accent">{{ client.name }}</span></h1>
+  {% if first_party %}
+  <p class="trust">{{ lucide("shield-check") }}{{ t("badge_first_party") }}</p>
+  {% elif client.security_reviewed %}
+  <p class="trust">{{ lucide("shield-check") }}{{ t("badge_secure") }}</p>
+  {% else %}
+  <p class="trust trust-warn">{{ lucide("shield-alert") }}{{ t("badge_unverified") }}</p>
+  {% endif %}
+
+  <div class="account-row">
+    {% include "account.html" %}
+    {% if can_switch %}<button type="submit" name="action" value="switch" formnovalidate class="link">{{ t("change_account") }}</button>{% endif %}
+  </div>
+
+  {% if client.is_sandbox %}<p class="sandbox">{{ t("sandbox_signin") }}</p>{% endif %}
+  {% if app.description %}<p class="app-about">{{ app.description }}</p>{% endif %}
+  {% if app.privacy_url or app.tos_url %}
+  <p class="app-links">
+    {% if app.privacy_url %}<a href="{{ app.privacy_url }}" rel="noopener noreferrer" target="_blank">{{ t("privacy_policy") }}</a>{% endif %}
+    {% if app.tos_url %}<a href="{{ app.tos_url }}" rel="noopener noreferrer" target="_blank">{{ t("terms_of_use") }}</a>{% endif %}
+  </p>
+  {% endif %}
+
+  <p class="intro">{% if domain %}{{ t("consent_intro") }} <b class="accent">{{ domain }}</b>{% else %}{{ t("consent_intro_app") }}{% endif %}</p>
+
+  <section class="box">
+    <h2>{{ lucide("user-round") }}{{ t("group_account") }}</h2>
+    {% if locked %}<ul class="scopes">{% for scope in locked %}<li>{{ scope.title(lang) }}{% if scope.sensitive %} <b class="sensitive">{{ t("sensitive") }}</b>
+      <small>{{ scope.description(lang) }}</small>
+      <small>{{ t("needed", cancel=t("cancel")) }}</small>{% endif %}</li>{% endfor %}</ul>{% endif %}
+    {% if optional %}<hr><strong>{{ t("optional") }}</strong>{% endif %}
+    {% for scope in optional %}{{ option(scope, scope.title(lang)) }}{% endfor %}
+    <p class="hint">{{ t("ongoing" if ongoing else "once") }}</p>
+    {% if client.device_name or client.room %}
+    <hr>
+    {% if client.device_name %}<p>{{ t("device_label", device=client.device_name) }}</p>{% endif %}
+    {% if client.room %}<p>{{ t("room_label", room=client.room) }}</p>{% endif %}
+    {% endif %}
+  </section>
+
+  {% if actions %}
+  <section class="box box-actions">
+    <h2>{{ t("group_actions") }}</h2>
+    {% for scope in actions %}{{ option(scope, t("via_app", client=client.name, title=scope.title(lang), provider=scope.provider.name)) }}{% endfor %}
+  </section>
+  {% endif %}
+
+  <div class="slide" data-slide>
+    <span class="slide-fill" aria-hidden="true"></span>
+    <span class="slide-label" aria-hidden="true">{{ t("slide") }} <b>{{ login }}</b></span>
+    <button type="submit" name="action" value="accept" class="knob" aria-label="{{ t('authorize_as', login=login) }}">
+      {{ lucide("chevrons-right") }}
+    </button>
+  </div>
+  {# Without scripts the slider cannot be dragged, so a plain button takes its place. #}
+  <button type="submit" name="action" value="accept" class="primary">{{ t("authorize") }}</button>
+  <button type="submit" name="action" value="cancel" formnovalidate>{{ t("cancel") }}</button>
+</form>
+{% if complaint_url %}<p class="foot"><a href="{{ complaint_url }}" rel="noopener noreferrer" target="_blank">{{ t("complaint") }}</a></p>{% endif %}
+{% endblock %}

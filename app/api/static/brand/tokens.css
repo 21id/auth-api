@@ -1,0 +1,96 @@
+/* 21ID design tokens. Source of truth: repo brand/. Vendored copies must not be edited.
+   Light is the default, dark follows the system; <html data-theme="light|dark"> forces one. */
+:root {
+  color-scheme: light;
+  --id21-blue: #0c8ce9;
+  --id21-bg: #f5f6f5;
+  --id21-surface: #ffffff;
+  --id21-raised: #eceeed;
+  --id21-field: #ffffff;
+  --id21-text: #171a19;
+  --id21-muted: #565d5a;
+  --id21-line: #d6dad8;
+  --id21-action: #0a6fbd;
+  --id21-action-hover: #085c9d;
+  --id21-action-ink: #ffffff;
+  --id21-accent-text: #07599a;
+  --id21-accent-soft: #e2f0fc;
+  --id21-accent-line: #a9cfee;
+
+  /* status only */
+  --id21-ok: #106b37;
+  --id21-ok-bg: #e2f5e9;
+  --id21-ok-line: #a9dbbc;
+  --id21-warn: #7a4a00;
+  --id21-warn-bg: #fdf1da;
+  --id21-warn-line: #e8c887;
+  --id21-danger: #8f1f33;
+  --id21-danger-bg: #fdecef;
+  --id21-danger-line: #efb8c2;
+
+  --id21-font-ui: "Manrope", system-ui, sans-serif;
+  --id21-font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --id21-radius-control: 8px;
+  --id21-radius-card: 12px;
+  --id21-radius-panel: 20px;
+
+  --id21-fast: 150ms;
+  --id21-base: 250ms;
+  --id21-scene: 600ms;
+  --id21-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --id21-bg: #161616;
+    --id21-surface: #1d1e1e;
+    --id21-raised: #252727;
+    --id21-field: #131414;
+    --id21-text: #f5f6f5;
+    --id21-muted: #adafae;
+    --id21-line: #343736;
+    --id21-action: #0c8ce9;
+    --id21-action-hover: #48a8f3;
+    --id21-action-ink: #071523;
+    --id21-accent-text: #8bccff;
+    --id21-accent-soft: #142d42;
+    --id21-accent-line: #285778;
+    --id21-ok: #5ee08c;
+    --id21-ok-bg: #112d21;
+    --id21-ok-line: #235838;
+    --id21-warn: #ffd397;
+    --id21-warn-bg: #362a16;
+    --id21-warn-line: #6e5225;
+    --id21-danger: #ffc1c9;
+    --id21-danger-bg: #49232c;
+    --id21-danger-line: #753c47;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --id21-bg: #161616;
+  --id21-surface: #1d1e1e;
+  --id21-raised: #252727;
+  --id21-field: #131414;
+  --id21-text: #f5f6f5;
+  --id21-muted: #adafae;
+  --id21-line: #343736;
+  --id21-action: #0c8ce9;
+  --id21-action-hover: #48a8f3;
+  --id21-action-ink: #071523;
+  --id21-accent-text: #8bccff;
+  --id21-accent-soft: #142d42;
+  --id21-accent-line: #285778;
+  --id21-ok: #5ee08c;
+  --id21-ok-bg: #112d21;
+  --id21-ok-line: #235838;
+  --id21-warn: #ffd397;
+  --id21-warn-bg: #362a16;
+  --id21-warn-line: #6e5225;
+  --id21-danger: #ffc1c9;
+  --id21-danger-bg: #49232c;
+  --id21-danger-line: #753c47;
+}

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ t("title_device_done") }}{% endblock %}
+{% block content %}
+{% from "icons.html" import icon as lucide %}<span class="done-mark">{{ lucide("check") }}</span>
+<h1>{{ t("approved_title") }}</h1>
+<p>{{ t("device_done_text") }}</p>
+{% endblock %}

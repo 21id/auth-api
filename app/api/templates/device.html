@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ t("title_device") }}{% endblock %}
+{% block content %}
+<h1>{{ t("device_cli_title" if cli else "device_title") }}</h1>
+<p>{{ t("device_text") }}</p>
+{% if origin %}
+<p class="device-origin">{{ t("device_from") }}
+  <strong>{% if origin.device %}{{ origin.device }} · {% endif %}{{ [origin.city, origin.country] | select | join(", ") or t("location_unknown") }}{% if origin.ip %} · {{ origin.ip }}{% endif %}</strong></p>
+{% endif %}
+{% if confirm %}<p class="device-warning" role="alert">{{ t("device_check") }}</p>{% endif %}
+<p class="device-warning" role="note">{{ t("device_warning") }}</p>
+{% if wrong %}<p class="error" role="alert">{{ t("device_wrong") }}</p>{% endif %}
+<form method="post" action="/auth/device">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="device_challenge" value="{{ challenge }}">
+  {% if origin %}<input type="hidden" name="shown_code" value="{{ user_code }}">{% endif %}
+  <label for="user_code">{{ t("device_code_label") }}</label>
+  <input id="user_code" name="user_code" class="code" value="{{ user_code }}" required maxlength="32"
+         autocapitalize="none" autocomplete="off" spellcheck="false">
+  <button type="submit" class="primary">{{ t("device_confirm") }}</button>
+</form>
+<a class="choice" href="/auth/device/cancelled">{{ t("device_not_mine") }}</a>
+{% endblock %}
