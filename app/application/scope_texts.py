@@ -195,6 +195,38 @@ TEXTS: dict[str, tuple[dict[str, str], dict[str, str]]] = {
             "tg": "Профил, лоиҳаҳо, поинтҳо, таърихи XP, малакаҳо, коалитсия ва нишонҳо.",
         },
     ),
+    "school:logtime:read": (
+        {
+            "en": "See your time on campus",
+            "ru": "Видеть ваше время в кампусе",
+            "uz": "Kampusdagi vaqtingizni ko'rish",
+            "uz_new": "Kampusdagi vaqtingizni köriş",
+            "tg": "Дидани вақти шумо дар кампус",
+        },
+        {
+            "en": "Your weekly average logtime at School 21.",
+            "ru": "Ваш средний логтайм по неделям в School 21.",
+            "uz": "School 21 dagi haftalik o'rtacha logtime.",
+            "uz_new": "School 21 dagi haftalik örtaça logtime.",
+            "tg": "Логтайми миёнаи ҳарҳафтаинаи шумо дар School 21.",
+        },
+    ),
+    "school:feedback:read": (
+        {
+            "en": "See your peer review ratings",
+            "ru": "Видеть ваши оценки за проверки",
+            "uz": "Peer review baholaringizni ko'rish",
+            "uz_new": "Peer review baholaringizni köriş",
+            "tg": "Дидани баҳоҳои peer review-и шумо",
+        },
+        {
+            "en": "Average scores peers gave you, without their names.",
+            "ru": "Средние оценки от других студентов, без их имён.",
+            "uz": "Boshqa talabalar qo'ygan o'rtacha baholar, ismlarisiz.",
+            "uz_new": "Boşqa talabalar qöygan örtaça baholar, ismlarisiz.",
+            "tg": "Баҳоҳои миёнаи донишҷӯёни дигар, бе номи онҳо.",
+        },
+    ),
     "school:students:read": (
         {
             "en": "See study data of all students",
@@ -237,6 +269,22 @@ TEXTS: dict[str, tuple[dict[str, str], dict[str, str]]] = {
             "uz": "Boshqa talabalar sizni yuboruvchi deb ko'radi.",
             "uz_new": "Boşqa talabalar sizni yuboruvçi deb köradi.",
             "tg": "Донишҷӯёни дигар шуморо фиристанда мебинанд.",
+        },
+    ),
+    "messages:moderated": (
+        {
+            "en": "Send thanks and greetings through moderation",
+            "ru": "Отправлять благодарности и поздравления с модерацией",
+            "uz": "Moderatsiya orqali minnatdorchilik va tabriklar yuborish",
+            "uz_new": "Moderatsiya orqali minnatdorçilik va tabriklar yuboriş",
+            "tg": "Фиристодани сипосу табрикҳо тавассути тафтиш",
+        },
+        {
+            "en": "An administrator reads each message before it is delivered.",
+            "ru": "Администратор читает каждое сообщение перед доставкой.",
+            "uz": "Har bir xabarni yetkazishdan oldin administrator o'qiydi.",
+            "uz_new": "Har bir xabarni yetkaziştan oldin administrator öqiydi.",
+            "tg": "Ҳар паёмро пеш аз расонидан маъмур мехонад.",
         },
     ),
     "apps:manage": (
