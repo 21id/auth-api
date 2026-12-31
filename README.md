@@ -15,7 +15,7 @@ Latest releases are created from the _main branch_.
 
 You can find our plans for the future releases, needed fixes, mentioned bugs and 
 other things in the repository
-[Project section](https://github.com/orgs/21id/projects/3)
+[Issues](https://github.com/21id/auth-api/issues)
 
 
 ## Contact us

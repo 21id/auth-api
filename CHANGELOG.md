@@ -5,6 +5,9 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Permissions `school:logtime:read`, `school:feedback:read` and `messages:moderated` (granted by an administrator).
+- The pages that wait for Telegram link to signing in through the bot, for students who get no message.
+- An account locked for deletion is treated as unverified, so apps and terminals refuse it.
 - Signing in 21ID CLI now lists "Manage your apps" as needed, with Cancel to refuse; ongoing access stays optional. Sign-in pages request an app icon only when the app has one.
 - An open student portal session is offered first when an app starts a sign-in; consent is still asked. `prompt` and `max_age` keep the sign-in page.
 - Going back, correcting a nickname or choosing another way continues the same sign-in, also for devices.
