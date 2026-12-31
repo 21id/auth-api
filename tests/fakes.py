@@ -353,6 +353,12 @@ class FakeHydra:
             )
         return "https://hydra.example.org/after-consent"
 
+    async def end_logins(self, subject: str) -> None:
+        if self.fail_accept:
+            msg = "hydra"
+            raise UpstreamError(msg)
+        self.calls.append(("end_logins", {"subject": subject}))
+
     async def past_consents(self, subject: str, client_id: str) -> list[PastConsent]:
         assert (subject, client_id) == (STUDENT.id, self.client.id)
         return list(self.remembered)

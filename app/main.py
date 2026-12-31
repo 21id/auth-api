@@ -126,6 +126,7 @@ def build_services(
             hardware_records,
             users,
             audit,
+            hydra,
             PasskeyWebAuthn(
                 urlsplit(settings.portal_origin).hostname or "", settings.portal_origin
             ),

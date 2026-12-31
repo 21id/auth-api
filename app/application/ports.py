@@ -156,6 +156,10 @@ class HydraClient(Protocol):
         access_token_claims: Mapping[str, Any] | None = None,
     ) -> str: ...
 
+    async def end_logins(self, subject: str) -> None:
+        """Forget the student's remembered sign-ins in every browser."""
+        ...
+
     async def past_consents(self, subject: str, client_id: str) -> list[PastConsent]:
         """Answers to this app that are still remembered, newest first."""
         ...

@@ -161,6 +161,18 @@ class HydraAdminClient:
         )
         return str(data["redirect_to"])
 
+    async def end_logins(self, subject: str) -> None:
+        try:
+            response = await self._http.delete(
+                "/admin/oauth2/auth/sessions/login", params={"subject": subject}
+            )
+        except httpx.HTTPError as exc:
+            msg = "hydra unreachable"
+            raise UpstreamError(msg) from exc
+        if response.is_error and response.status_code != httpx.codes.NOT_FOUND:
+            msg = f"hydra returned {response.status_code}"
+            raise UpstreamError(msg)
+
     async def past_consents(self, subject: str, client_id: str) -> list[PastConsent]:
         now = datetime.now(UTC)
         found = []
