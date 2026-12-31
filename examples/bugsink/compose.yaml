@@ -1,7 +1,7 @@
 name: auth-bugsink
 services:
   db:
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: bugsink
@@ -15,7 +15,7 @@ services:
       timeout: 5s
       retries: 10
   web:
-    image: bugsink/bugsink:2.7.2
+    image: bugsink/bugsink:2.7.3
     restart: unless-stopped
     depends_on:
       db:
