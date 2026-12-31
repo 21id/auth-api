@@ -68,6 +68,9 @@ button.link { width: auto; min-height: 44px; margin: 8px auto 0; padding: 0 8px;
 .box p { margin: 6px 0 0; }
 .scopes { margin: 6px 0 0; padding-inline-start: 20px; }
 .scopes small { display: block; }
+.scopes.required { list-style: none; padding: 0; display: grid; gap: 10px; }
+.scopes.required li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: start; overflow-wrap: anywhere; }
+.scopes.required svg { width: 16px; height: 16px; margin-top: 3px; color: var(--id21-accent-text); }
 .box hr { border: 0; border-top: 1px solid var(--id21-line); margin: 12px 0; }
 .scope-option { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 44px; margin: 0; font-size: inherit; font-weight: 500; cursor: pointer; }
 .scope-option input, .scope-check { grid-area: 1 / 1; width: 20px; height: 20px; }

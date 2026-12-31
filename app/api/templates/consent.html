@@ -44,9 +44,13 @@
 
   <section class="box">
     <h2>{{ lucide("user-round") }}{{ t("group_account") }}</h2>
-    {% if locked %}<ul class="scopes">{% for scope in locked %}<li>{{ scope.title(lang) }}{% if scope.sensitive %} <b class="sensitive">{{ t("sensitive") }}</b>
-      <small>{{ scope.description(lang) }}</small>
-      <small>{{ t("needed", cancel=t("cancel")) }}</small>{% endif %}</li>{% endfor %}</ul>{% endif %}
+    {% if locked %}
+    <strong>{{ t("comes_with_app") }}</strong>
+    <ul class="scopes required">{% for scope in locked %}<li>{{ lucide("check") }}<span>{{ scope.title(lang) }}{% if scope.sensitive %} <b class="sensitive">{{ t("sensitive") }}</b>{% endif %}
+      {% if scope.description(lang) %}<small>{{ scope.description(lang) }}</small>{% endif %}
+      {% if app.reasons.get(scope.name) %}<small>{{ t("app_reason", reason=app.reasons[scope.name]) }}</small>{% endif %}</span></li>{% endfor %}</ul>
+    <p class="hint">{{ t("needed", cancel=t("cancel")) }}</p>
+    {% endif %}
     {% if optional %}<hr><strong>{{ t("optional") }}</strong>{% endif %}
     {% for scope in optional %}{{ option(scope, scope.title(lang)) }}{% endfor %}
     <p class="hint">{{ t("ongoing" if ongoing else "once") }}</p>
