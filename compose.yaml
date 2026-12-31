@@ -3,7 +3,7 @@ name: 21id-auth-api
 # Local development stack. Databases listen on 127.0.0.1 only; secrets here are dev-only.
 services:
   hydra-db:
-    image: postgres:18-alpine@sha256:123b17998ccaf47e53b502e8c6a1e79afd8f579c6f3eec83c563da026f957395
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     environment:
       POSTGRES_USER: hydra
       POSTGRES_PASSWORD: hydra-dev-only
@@ -43,7 +43,7 @@ services:
         condition: service_completed_successfully
 
   mongo:
-    image: mongo:8.3.17@sha256:0f64db83d5926400d1cbcbaf35fbf2b0dfa6a4eaa71e04a26481a38cd803b27b
+    image: mongo:9.0.9@sha256:798193aa1672bb8afd04afd2d1cca5db88e9f2f4a269215e984fbb9ecebcdee5
     ports:
       - "127.0.0.1:27017:27017"
     volumes:
@@ -55,7 +55,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
@@ -68,7 +68,7 @@ services:
 
   vault:
     profiles: ["hardware"]
-    image: hashicorp/vault:1.21.4@sha256:4e33b126a59c0c333b76fb4e894722462659a6bec7c48c9ee8cea56fccfd2569
+    image: hashicorp/vault:2.2.3@sha256:df86384e9c87a4b5fdabfd7440a2f00ca5689cbc78742278d53900dec781bf0f
     command: ["server"]
     environment:
       SKIP_SETCAP: "1"
