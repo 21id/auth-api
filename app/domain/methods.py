@@ -319,7 +319,8 @@ class EmailOtpMethod(_OtpMethod):
     channel = "email"
 
     def available(self, user: UserView) -> bool:
-        return bool(user.login)
+        # Staff handles have no School 21 mailbox.
+        return bool(user.login) and user.account_type is None
 
 
 class MethodRegistry:
