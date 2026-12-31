@@ -51,7 +51,7 @@ async def test_cli_consent_page_lists_apps_manage_without_a_checkbox(
     as_client(world, CLI, *ALLOWED)
     page = await client.get("/auth/consent", params={"consent_challenge": "cc", "lang": "en"})
     assert "Manage your apps" in page.text
-    assert "Needed for this sign-in. To refuse, press Cancel." in page.text
+    assert "The app needs all of these. To refuse, press Cancel." in page.text
     assert 'value="apps:manage"' not in page.text
     assert 'value="offline_access"' in page.text
     assert "checked" not in page.text

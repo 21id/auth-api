@@ -485,6 +485,12 @@ async def test_only_approved_actions_of_approved_apps_leave_the_sandbox(db: Db) 
     assert profile.icon is False
     await db.web_apps.update_one({"_id": "one"}, {"$set": {"icon": "profiles/icons/a.jpg"}})
     assert (await actions.profile("one")).icon is True
+    mini = {
+        "scopes": ["openid", "contacts:read", "email"],
+        "optional_scopes": ["email"],
+    }
+    await db.web_apps.update_one({"_id": "one"}, {"$set": {"mini": mini}})
+    assert (await actions.profile("t")).required == {"openid", "contacts:read"}
 
 
 async def test_application_starts_and_stops_on_real_storage() -> None:

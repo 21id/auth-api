@@ -5,6 +5,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- A mini-app's permissions are required on the consent page, listed as coming with the app; the ones its owner marks optional stay boxes.
 - Permissions `school:logtime:read`, `school:feedback:read` and `messages:moderated` (granted by an administrator).
 - The pages that wait for Telegram link to signing in through the bot, for students who get no message.
 - An account locked for deletion is treated as unverified, so apps and terminals refuse it.
