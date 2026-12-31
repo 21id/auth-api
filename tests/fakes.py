@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from app.application.ports import ClientInfo, ConsentChallenge, LoginChallenge
+from app.application.ports import ClientInfo, ConsentChallenge, LoginChallenge, PastConsent
 from app.domain.attempt import Attempt, AttemptStatus
 from app.domain.errors import (
     AttemptLockedError,
@@ -266,6 +266,9 @@ class FakeHydra:
         self.fail_accept = False
         self.wrong_code = False
         self.request_url = REQUEST_URL
+        # What Hydra stores; the portal deletes it to revoke an app.
+        self.remembered: list[PastConsent] = []
+        self.login_session = "sid"
 
     def _check(self) -> None:
         if self.gone:
@@ -304,6 +307,7 @@ class FakeHydra:
             requested_scope=self.scopes,
             skip=self.skip,
             auth_time=self.auth_time,
+            login_session=self.login_session,
             attempt_id=next(
                 (
                     call["context"]["attempt_id"]
@@ -336,7 +340,28 @@ class FakeHydra:
                 },
             )
         )
+        if remember:
+            now = datetime.now(UTC)
+            self.remembered.insert(
+                0,
+                PastConsent(
+                    frozenset(self.scopes),
+                    frozenset(grant_scope),
+                    now,
+                    now + timedelta(seconds=remember_for),
+                ),
+            )
         return "https://hydra.example.org/after-consent"
+
+    async def end_logins(self, subject: str) -> None:
+        if self.fail_accept:
+            msg = "hydra"
+            raise UpstreamError(msg)
+        self.calls.append(("end_logins", {"subject": subject}))
+
+    async def past_consents(self, subject: str, client_id: str) -> list[PastConsent]:
+        assert (subject, client_id) == (STUDENT.id, self.client.id)
+        return list(self.remembered)
 
     async def reject_consent(self, challenge: str, *, error: str, description: str) -> str:
         self.calls.append(("reject_consent", {"error": error, "description": description}))

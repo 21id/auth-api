@@ -123,7 +123,7 @@ async def test_embed_assets_are_served_at_public_auth_path(client: AsyncClient) 
 async def test_consent_explains_grant_duration(client: AsyncClient, world: World) -> None:
     world.hydra.scopes = ("openid", "profile")
     once = await client.get("/auth/consent", params={"consent_challenge": "cc"})
-    assert "Access is limited to this sign-in." in once.text
+    assert "21ID may remember your answer for up to 30 days." in once.text
     assert 'value="offline_access"' not in once.text
 
     world.hydra.scopes = ("openid", "profile", "offline_access")
@@ -180,6 +180,8 @@ async def test_consent_audits_coarse_device(client: AsyncClient, world: World) -
 async def test_change_account_restarts_the_hydra_request(client: AsyncClient, world: World) -> None:
     world.settings.hydra_public_url = "https://hydra.example.org"
     world.hydra.skip = True
+    # A remembered sign-in is still confirmed for an address any program can claim.
+    world.hydra.request_url = "https://hydra.example.org/oauth2/auth?redirect_uri=http://127.0.0.1/"
     start = await client.get("/auth/login?login_challenge=lc")
     assert "Change account" in start.text
     assert "alice" in start.text

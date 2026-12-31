@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from datetime import datetime
 
     from app.domain.methods import OutboundRequest
 
@@ -66,6 +67,35 @@ class ConsentChallenge:
     auth_time: int | None = None
     # The passkey, card or face behind a QR approval; told to the portal only.
     credential: str = ""
+    # The browser's login session in Hydra.
+    login_session: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class PastConsent:
+    """An answer Hydra still remembers."""
+
+    requested: frozenset[str]
+    granted: frozenset[str]
+    answered_at: datetime
+    expires_at: datetime
+
+
+def silent_allowed(request_url: str) -> bool:
+    """Whether a remembered sign-in or answer may stand in for the student.
+
+    Never for a device code, which someone else may have sent, and never for a redirect
+    address that another program could have claimed (RFC 8252, section 8.6).
+    """
+    url = urlsplit(request_url)
+    redirect = parse_qs(url.query).get("redirect_uri", [""])[0]
+    return url.path == "/oauth2/auth" and urlsplit(redirect).scheme == "https"
+
+
+def prompts(request_url: str) -> frozenset[str]:
+    """Return what the app insists on showing: the values of the `prompt` parameter."""
+    values = parse_qs(urlsplit(request_url).query).get("prompt", [])
+    return frozenset(" ".join(values).split())
 
 
 def client_domain(request_url: str, client: ClientInfo) -> str:
@@ -125,6 +155,14 @@ class HydraClient(Protocol):
         remember_for: int,
         access_token_claims: Mapping[str, Any] | None = None,
     ) -> str: ...
+
+    async def end_logins(self, subject: str) -> None:
+        """Forget the student's remembered sign-ins in every browser."""
+        ...
+
+    async def past_consents(self, subject: str, client_id: str) -> list[PastConsent]:
+        """Answers to this app that are still remembered, newest first."""
+        ...
 
     async def reject_consent(self, challenge: str, *, error: str, description: str) -> str: ...
 

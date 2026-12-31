@@ -58,7 +58,6 @@ async def test_consent_accept_grants_selected_claims(world: World) -> None:
     assert call["grant_scope"] == ["openid", "profile", "email"]
     assert call["claims"]["personal_email"] == "alice@example.org"
     assert "phone" not in call["claims"]
-    assert call["remember"] is False
 
 
 async def test_consent_cancel_rejects_with_access_denied(world: World) -> None:
@@ -67,20 +66,6 @@ async def test_consent_cancel_rejects_with_access_denied(world: World) -> None:
     assert name == "reject_consent"
     assert call["error"] == "access_denied"
     assert "access_denied" in url
-
-
-async def test_consent_skip_redirects_without_prompt(world: World) -> None:
-    world.hydra.skip = True
-    world.hydra.scopes = ("openid", "offline_access")
-    result = await world.consent.begin("cc")
-    assert hasattr(result, "url")
-    assert world.hydra.calls[-1][0] == "accept_consent"
-
-
-async def test_one_time_consent_ignores_hydra_skip(world: World) -> None:
-    world.hydra.skip = True
-    world.hydra.scopes = ("openid", "profile")
-    assert isinstance(await world.consent.begin("cc"), ConsentPrompt)
 
 
 async def test_ongoing_access_requires_requested_scope_and_student_opt_in(world: World) -> None:
@@ -92,14 +77,10 @@ async def test_ongoing_access_requires_requested_scope_and_student_opt_in(world:
     await world.consent.accept("cc", [])
     one_time = world.hydra.calls[-1][1]
     assert one_time["grant_scope"] == ["openid", "profile"]
-    assert one_time["remember"] is False
-    assert one_time["remember_for"] == 0
 
     await world.consent.accept("cc", ["offline_access"])
     ongoing = world.hydra.calls[-1][1]
     assert ongoing["grant_scope"] == ["openid", "profile", "offline_access"]
-    assert ongoing["remember"] is True
-    assert ongoing["remember_for"] == world.settings.remember_consent_seconds
 
 
 async def test_sandbox_checks_access_and_returns_only_synthetic_claims(world: World) -> None:

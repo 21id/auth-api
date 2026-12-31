@@ -2,10 +2,17 @@
 
 import logging
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from app.application.claims import CLI_SCOPES, FIRST_PARTY_SCOPES, AppProfile
-from app.application.ports import ConsentChallenge, HydraClient, client_domain
+from app.application.ports import (
+    ConsentChallenge,
+    HydraClient,
+    client_domain,
+    prompts,
+    silent_allowed,
+)
 from app.domain.errors import (
     AttemptStateError,
     NotFoundError,
@@ -110,9 +117,7 @@ class ConsentService:
     ) -> ConsentPrompt | ConsentRedirect:
         consent = await self._hydra.get_consent(challenge)
         # The portal is 21ID itself: there is nothing to ask the student.
-        if consent.client.id == self._portal_client_id or (
-            consent.skip and "offline_access" in consent.requested_scope
-        ):
+        if consent.client.id == self._portal_client_id:
             return ConsentRedirect(
                 await self._grant(
                     consent,
@@ -124,6 +129,18 @@ class ConsentService:
             )
         user = await self._require_student(consent)
         specs = await self._client_specs(consent.client, consent.requested_scope)
+        if remembered := await self._remembered(consent, specs):
+            granted, expires_at = remembered
+            return ConsentRedirect(
+                await self._grant(
+                    consent,
+                    consent.requested_scope,
+                    granted,
+                    skipped=True,
+                    device_hint=device_hint,
+                    until=expires_at,
+                )
+            )
         return ConsentPrompt(
             consent,
             client_domain(consent.request_url, consent.client),
@@ -173,6 +190,9 @@ class ConsentService:
             via="chat",
         )
 
+    async def login_session(self, challenge: str) -> str:
+        return (await self._hydra.get_consent(challenge)).login_session
+
     async def request_url(self, challenge: str) -> str:
         return (await self._hydra.get_consent(challenge)).request_url
 
@@ -213,9 +233,47 @@ class ConsentService:
         elif client.id != self._docs_client_id:
             allowed = [s for s in allowed if s not in FIRST_PARTY_SCOPES]
         specs = await self._specs(allowed, sandbox=client.is_sandbox)
+        required = (await self.app_profile(client.id)).required
+        specs = {
+            name: replace(spec, locked=True) if name in required else spec
+            for name, spec in specs.items()
+        }
         if client.id == self._cli_client_id and "apps:manage" in specs:
             specs["apps:manage"] = replace(specs["apps:manage"], locked=True)
         return specs
+
+    def _may_remember(self, consent: ConsentChallenge) -> bool:
+        """Tell whether the answer may be reused: never for managing apps, the CLI or a device."""
+        return (
+            self._remember
+            and consent.client.id not in {self._cli_client_id, self._portal_client_id}
+            and FIRST_PARTY_SCOPES.isdisjoint(consent.requested_scope)
+            and silent_allowed(consent.request_url)
+        )
+
+    async def _remembered(
+        self, consent: ConsentChallenge, specs: dict[str, ScopeSpec]
+    ) -> tuple[frozenset[str], datetime] | None:
+        """Return the scopes already agreed to and until when, or None if the student must be asked.
+
+        Hydra's own `skip` is not enough: it asks again whenever an optional scope was left off.
+        For each scope the newest answer counts. The answers live in Hydra only, so revoking
+        the app's access forgets them.
+        """
+        if not self._may_remember(consent) or "consent" in prompts(consent.request_url):
+            return None
+        decided: dict[str, bool] = {}
+        until: list[datetime] = []
+        for past in await self._hydra.past_consents(consent.subject, consent.client.id):
+            news = past.requested.intersection(consent.requested_scope) - decided.keys()
+            if news:
+                decided |= {scope: scope in past.granted for scope in news}
+                until.append(past.expires_at)
+        if any(scope not in decided for scope in consent.requested_scope) or any(
+            spec.locked and not decided[name] for name, spec in specs.items()
+        ):
+            return None
+        return frozenset(scope for scope, granted in decided.items() if granted), min(until)
 
     async def _grant(
         self,
@@ -226,17 +284,18 @@ class ConsentService:
         skipped: bool,
         device_hint: str,
         via: str = "page",
+        until: datetime | None = None,
     ) -> str:
         user = await self._require_student(consent)
         specs = await self._client_specs(consent.client, requested)
         granted = [name for name, spec in specs.items() if spec.locked or name in selected]
-        # CLI consent is never remembered: every device sign-in must name what it opens,
-        # so a code sent by someone else cannot be approved silently.
         first_party = self.is_first_party(consent.client.id)
-        remember = (
-            self._remember
-            and "offline_access" in granted
-            and consent.client.id != self._cli_client_id
+        remember = self._may_remember(consent)
+        # A repeated answer keeps the end of the first one.
+        remember_for = (
+            max(1, int((until - datetime.now(UTC)).total_seconds()))
+            if until
+            else self._remember_for
         )
         url = await self._hydra.accept_consent(
             consent.challenge,
@@ -250,7 +309,7 @@ class ConsentService:
                 else {}
             ),
             remember=remember,
-            remember_for=self._remember_for if remember else 0,
+            remember_for=remember_for if remember else 0,
             # The docs console and the CLI only act shortly after a real sign-in.
             access_token_claims={"auth_time": consent.auth_time}
             if first_party and consent.auth_time

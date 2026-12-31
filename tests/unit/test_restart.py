@@ -156,6 +156,15 @@ async def test_a_portal_session_is_reused_once_per_sign_in(
     assert back.status_code == status.HTTP_200_OK
 
 
+async def test_asking_for_permissions_again_is_not_asking_for_a_new_sign_in(
+    client: AsyncClient, world: World
+) -> None:
+    world.hydra.request_url = f"{AUTHORIZE}&prompt=consent"
+    signed_in_portal(client)
+    direct = await client.get("/auth/login?login_challenge=lc")
+    assert direct.headers["location"] == "/signin?challenge=lc"
+
+
 @pytest.mark.parametrize(
     "request_url",
     [f"{AUTHORIZE}&prompt=login", f"{AUTHORIZE}&max_age=0", DEVICE],

@@ -79,8 +79,9 @@ class Settings(BaseSettings):
 
     # Signs CSRF tokens and OTP hashes. Independent from the channel secret.
     session_secret: SecretStr = SecretStr(_DEV_SESSION_SECRET)
-    remember_login: bool = False
-    remember_login_seconds: int = Field(default=0, ge=0)
+    remember_login: bool = True
+    # As long as a portal session lives (web-app `sessions.AGE`); 0 would never end in Hydra.
+    remember_login_seconds: int = Field(default=2_592_000, ge=0, le=2_592_000)
     remember_consent_seconds: int = Field(default=2_592_000, ge=0)
     complaint_url: str = ""
 
@@ -160,6 +161,9 @@ class Settings(BaseSettings):
                 raise ValueError(msg)
         if self.auth_channel_secret.get_secret_value() == self.session_secret.get_secret_value():
             msg = "auth_channel_secret and session_secret must differ"
+            raise ValueError(msg)
+        if self.remember_login and not self.remember_login_seconds:
+            msg = "REMEMBER_LOGIN needs REMEMBER_LOGIN_SECONDS above 0"
             raise ValueError(msg)
         self._check_hardware()
         # Parsing also rejects a bad list at startup.

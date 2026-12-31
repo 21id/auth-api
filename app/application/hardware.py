@@ -12,6 +12,7 @@ from app.domain.errors import (
 )
 
 if TYPE_CHECKING:
+    from app.application.ports import HydraClient
     from app.domain.attempt import AuditLog
     from app.domain.user import UserRepository, UserView
 
@@ -103,6 +104,7 @@ class Hardware:
     records: HardwareRecords
     users: UserRepository
     audit: AuditLog
+    hydra: HydraClient
     webauthn: WebAuthn
     card_keys: CardKeys | None = None
     card_auth: CardAuthentication | None = None
@@ -214,6 +216,8 @@ class Hardware:
 
     async def revoke(self, subject: str, id_: str) -> None:
         await self.verified(subject)
+        # First, so that a failure can be retried: apps opened with the passkey end with it.
+        await self.hydra.end_logins(subject)
         if not await self.records.revoke_passkey(subject, id_):
             raise AttemptStateError
         await self.audit.record("hardware.passkey.revoke", user_id=subject, factor_id=id_)
@@ -226,6 +230,7 @@ class Hardware:
 
     async def revoke_all(self, subject: str) -> dict[str, int]:
         """Account recovery: works for unverified students too, and may be repeated."""
+        await self.hydra.end_logins(subject)
         passkeys, cards = await self.records.revoke_factors(subject)
         await self.audit.record(
             "hardware.factors.revoke", user_id=subject, passkeys=passkeys, cards=cards

@@ -142,7 +142,7 @@ def records() -> tuple[AsyncMock, dict[str, dict[str, Any]]]:
 async def test_passkey_login_is_browser_bound_and_rechecks_revocation(world: World) -> None:
     store, written = records()
     adapter = PasskeyWebAuthn("localhost", ORIGIN)
-    service = Hardware(store, world.users, world.audit, adapter)
+    service = Hardware(store, world.users, world.audit, world.hydra, adapter)
     authenticator = TestAuthenticator()
     creation = await service.options("register", STUDENT.id, BINDING)
     # The device lists the passkey under the nickname, so linked accounts can be told apart.
@@ -221,7 +221,13 @@ async def test_card_relay_keeps_proof_in_browser_and_rejects_replay(
         SimpleNamespace(token_bytes=lambda _: bytes.fromhex("A8AF3B256C75ED40")),
     )
     service = Hardware(
-        store, world.users, world.audit, PasskeyWebAuthn("localhost", ORIGIN), keys, UltralightC()
+        store,
+        world.users,
+        world.audit,
+        world.hydra,
+        PasskeyWebAuthn("localhost", ORIGIN),
+        keys,
+        UltralightC(),
     )
     issued = await service.card_options(None, BINDING)
     assert isinstance(issued["ceremony"], str)
@@ -423,7 +429,24 @@ async def test_hardware_qr_revalidates_passkey_before_accepting_unlinked_user(wo
 async def test_recovery_revokes_every_factor_even_for_unverified_students(world: World) -> None:
     store, _ = records()
     store.revoke_factors.return_value = (2, 1)
-    service = Hardware(store, world.users, world.audit, PasskeyWebAuthn("localhost", ORIGIN))
+    service = Hardware(
+        store, world.users, world.audit, world.hydra, PasskeyWebAuthn("localhost", ORIGIN)
+    )
     assert await service.revoke_all("unverified") == {"passkeys": 2, "cards": 1}
     store.revoke_factors.assert_awaited_once_with("unverified")
     assert world.audit.events[-1][0] == "hardware.factors.revoke"
+    assert world.hydra.calls == [("end_logins", {"subject": "unverified"})]
+
+
+async def test_a_removed_passkey_ends_app_sign_ins_or_stays(world: World) -> None:
+    store = AsyncMock()
+    webauthn = PasskeyWebAuthn("localhost", ORIGIN)
+    service = Hardware(store, world.users, world.audit, world.hydra, webauthn)
+    world.hydra.fail_accept = True
+    with pytest.raises(UpstreamError):
+        await service.revoke(STUDENT.id, "key")
+    store.revoke_passkey.assert_not_awaited()
+    world.hydra.fail_accept = False
+    await service.revoke(STUDENT.id, "key")
+    store.revoke_passkey.assert_awaited_once_with(STUDENT.id, "key")
+    assert world.hydra.calls == [("end_logins", {"subject": STUDENT.id})]

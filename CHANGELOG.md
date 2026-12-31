@@ -5,12 +5,13 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 ## [Unreleased]
 
 ### Added
+- Apps no longer ask to sign in and agree again on every visit. A sign-in is remembered for 30 days (`REMEMBER_LOGIN`, `REMEMBER_LOGIN_SECONDS`, now on by default) and an answer on the consent page for `REMEMBER_CONSENT_SECONDS`, until the student signs out of 21ID or removes the app. New permissions are asked about; `prompt=consent` asks again. Device codes, the CLI and managing apps are confirmed every time.
 - A mini-app's permissions are required on the consent page, listed as coming with the app; the ones its owner marks optional stay boxes.
 - Permissions `school:logtime:read`, `school:feedback:read` and `messages:moderated` (granted by an administrator).
 - The pages that wait for Telegram link to signing in through the bot, for students who get no message.
 - An account locked for deletion is treated as unverified, so apps and terminals refuse it.
 - Signing in 21ID CLI now lists "Manage your apps" as needed, with Cancel to refuse; ongoing access stays optional. Sign-in pages request an app icon only when the app has one.
-- An open student portal session is offered first when an app starts a sign-in; consent is still asked. `prompt` and `max_age` keep the sign-in page.
+- An open student portal session is offered first when an app starts a sign-in. `prompt` (other than `consent`) and `max_age` keep the sign-in page.
 - Going back, correcting a nickname or choosing another way continues the same sign-in, also for devices.
 - `CAMPUS_NETWORKS` raises per-address limits where many students share an address.
 - `admin_granted` in the permission catalog.

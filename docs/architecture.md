@@ -66,6 +66,20 @@ The portal checks the student and returns a short-lived form token through
 `POST /auth/portal/complete`. It counts only in the browser that has the cookie set at
 login.
 
+## Remembered sign-in and consent
+
+Hydra remembers a sign-in for `REMEMBER_LOGIN_SECONDS`, 30 days like a portal session, and
+does not extend it. While it lives, `/auth/login` shows no page. The consent page puts the ID
+of the Hydra login session in the `__Host-21id_login` cookie; the portal shares the host and
+ends that session when the student signs out or changes the active account. A QR sign-in is
+not remembered: it is often made on somebody else's computer.
+
+An answer on the consent page is remembered for `REMEMBER_CONSENT_SECONDS`, including scopes
+that were left off. The only record is Hydra's consent session, so revoking an app forgets the
+answer. The student is asked again when the app requests a scope it has not asked for before,
+when a scope became required, or when the app sends `prompt=consent`. There is always a page
+for a device code, a redirect address that is not `https`, the CLI, and `apps:manage`.
+
 ## Sandbox clients
 
 Each sandbox client has its own ID, `subject_type: pairwise` and `metadata.test_app_id`.
