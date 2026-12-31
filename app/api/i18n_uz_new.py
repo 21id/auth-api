@@ -13,7 +13,7 @@ UZ_NEW: dict[str, str] = {
     "sandbox_denied": "Bu sinov ilovasi faqat egasi va taklif qilingan sinovçilarga oçiq.",
     "auth_home_prompt": "Kirmoqçi bölgan ilovangizdan boşlang.",
     "developer_docs": "Dasturçilar uçun hujjatlar",
-    "once": "Faqat şu kiriş uçun. U qisqa vaqt amal qiladi, keyin ilova sizdan yana soraydi.",
+    "once": "Ilova ruxsatdan faqat siz undan foydalanayotganda foydalanadi. 21ID javobingizni 30 kungaça eslab qolişi mumkin. Ilovani istalgan vaqtda ulangan ilovalar royxatidan olib taşlaşingiz mumkin.",
     "ongoing": "Doimiy ruxsat bilan ilova undan sizsiz ham foydalanişi mumkin. Aks holda ruxsat faqat şu kiriş uçun amal qiladi.",
     "login_title": "21ID orqali kiriş",
     "continue_to": "{client} ga davom etiş uçun",

@@ -2,11 +2,12 @@
 
 import hmac
 import time
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from app.application.ports import ClientInfo, ConsentChallenge, LoginChallenge
+from app.application.ports import ClientInfo, ConsentChallenge, LoginChallenge, PastConsent
 from app.domain.errors import NotFoundError, UpstreamError
 
 if TYPE_CHECKING:
@@ -133,6 +134,7 @@ class HydraAdminClient:
             attempt_id=str((data.get("context") or {}).get("attempt_id") or ""),
             auth_time=(data.get("context") or {}).get("auth_time"),
             credential=str((data.get("context") or {}).get("credential") or ""),
+            login_session=str(data.get("login_session_id") or ""),
         )
 
     async def accept_consent(
@@ -158,6 +160,40 @@ class HydraAdminClient:
             "PUT", "consent/accept", params={"consent_challenge": challenge}, body=body
         )
         return str(data["redirect_to"])
+
+    async def past_consents(self, subject: str, client_id: str) -> list[PastConsent]:
+        now = datetime.now(UTC)
+        found = []
+        # Hydra can neither filter by client nor sort, so every page counts.
+        url: str | None = "/admin/oauth2/auth/sessions/consent"
+        params: dict[str, str] | None = {"subject": subject, "page_size": "500"}
+        while url:
+            try:
+                response = await self._http.get(url, params=params)
+            except httpx.HTTPError as exc:
+                msg = "hydra unreachable"
+                raise UpstreamError(msg) from exc
+            if response.is_error:
+                msg = f"hydra returned {response.status_code}"
+                raise UpstreamError(msg)
+            for row in response.json() or []:
+                request = row["consent_request"]
+                if request["client"]["client_id"] != client_id or not row.get("remember"):
+                    continue
+                answered_at = datetime.fromisoformat(row["handled_at"])
+                expires_at = answered_at + timedelta(seconds=row["remember_for"])
+                if expires_at > now:
+                    found.append(
+                        PastConsent(
+                            frozenset(request.get("requested_scope") or ()),
+                            frozenset(row.get("grant_scope") or ()),
+                            answered_at,
+                            expires_at,
+                        )
+                    )
+            # The link is relative and carries every parameter.
+            url, params = response.links.get("next", {}).get("url"), None
+        return sorted(found, key=lambda past: past.answered_at, reverse=True)
 
     async def reject_consent(self, challenge: str, *, error: str, description: str) -> str:
         data = await self._call(

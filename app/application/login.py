@@ -15,6 +15,7 @@ from app.application.ports import (
     LoginChallenge,
     RequestPublisher,
     client_domain,
+    silent_allowed,
 )
 from app.domain.attempt import (
     Attempt,
@@ -182,22 +183,11 @@ class LoginService:
         self._consent = consent
         self._clock = clock
 
-    async def begin(
-        self, challenge: str, *, show_account: bool = False
-    ) -> LoginPrompt | SkipRedirect:
+    async def begin(self, challenge: str) -> LoginPrompt | SkipRedirect:
         login = await self._hydra.get_login(challenge)
-        if login.skip and not show_account:
-            async with accepting(self._attempts, challenge):
-                url = await self._hydra.accept_login(
-                    challenge,
-                    subject=login.subject,
-                    amr=[],
-                    acr="",
-                    remember=self._remember,
-                    remember_for=self._remember_for,
-                )
-            return SkipRedirect(url)
         user = await self._users.get_by_id(login.subject) if login.skip else None
+        if user and user.is_verified and silent_allowed(login.request_url):
+            return SkipRedirect(await self._accept_remembered(challenge, user))
         return LoginPrompt(login, client_domain(login.request_url, login.client), user)
 
     async def continue_remembered(self, challenge: str) -> str:
@@ -207,6 +197,9 @@ class LoginService:
         user = await self._require_user(login.subject)
         if not user.is_verified:
             raise UserNotVerifiedError
+        return await self._accept_remembered(challenge, user)
+
+    async def _accept_remembered(self, challenge: str, user: UserView) -> str:
         async with accepting(self._attempts, challenge):
             return await self._hydra.accept_login(
                 challenge,

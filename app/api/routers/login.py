@@ -44,13 +44,14 @@ def _use_portal_session(request: Request, prompt: LoginPrompt) -> bool:
     login = prompt.login
     url = urlsplit(login.request_url)
     params = parse_qs(url.query, keep_blank_values=True)
+    asked = {value for item in params.get("prompt", []) for value in item.split()}
     return (
         PORTAL_SESSION_COOKIE in request.cookies
         and request.cookies.get(ASKED_COOKIE) != _asked(login.challenge)
         and not login.skip
         and login.client.id != settings_of(request).portal_client_id
         and url.path == "/oauth2/auth"
-        and "prompt" not in params
+        and asked <= {"consent"}
         and "max_age" not in params
     )
 
@@ -106,7 +107,7 @@ async def _prompt_page(request: Request, prompt: LoginPrompt) -> Response:
 
 @router.get("")
 async def login_page(request: Request, login_challenge: str, services: ServicesDep) -> Response:
-    result = await services.login.begin(login_challenge, show_account=True)
+    result = await services.login.begin(login_challenge)
     if isinstance(result, LoginPrompt):
         if _use_portal_session(request, result):
             response = redirect("/signin?" + urlencode({"challenge": login_challenge}))

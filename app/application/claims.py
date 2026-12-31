@@ -62,6 +62,8 @@ class AppProfile:
     # The developer's own words on why each scope is needed.
     reasons: Mapping[str, str] = field(default_factory=dict)
     icon: bool = False
+    # Permissions the app cannot work without: agreed to together, never one by one.
+    required: frozenset[str] = frozenset()
 
 
 def _builtin(

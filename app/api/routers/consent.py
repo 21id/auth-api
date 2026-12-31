@@ -33,8 +33,30 @@ def _complaint_url(request: Request, client_id: str, account_language: str | Non
     return base + sep + urlencode({"client_id": client_id, "lang": lang})
 
 
+def _login_cookie(request: Request) -> str:
+    return "__Host-21id_login" if settings_of(request).cookie_secure else "21id_login"
+
+
 @router.get("")
 async def consent_page(request: Request, consent_challenge: str, services: ServicesDep) -> Response:
+    login_session = await services.consent.login_session(consent_challenge)
+    response = await _answer(request, consent_challenge, services)
+    settings = settings_of(request)
+    if settings.remember_login and login_session:
+        # The portal shares this host: signing out there ends this login session in Hydra.
+        response.set_cookie(
+            _login_cookie(request),
+            login_session,
+            max_age=settings.remember_login_seconds,
+            httponly=True,
+            secure=settings.cookie_secure,
+            samesite="lax",
+            path="/",
+        )
+    return response
+
+
+async def _answer(request: Request, consent_challenge: str, services: ServicesDep) -> Response:
     hint = device_hint(request.headers.get("user-agent"))
     # The student may already have answered in Telegram while signing in.
     if url := await services.login.chat_consent(
