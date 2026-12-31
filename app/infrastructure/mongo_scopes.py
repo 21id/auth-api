@@ -59,11 +59,21 @@ class MongoAppActions:
     async def profile(self, client_id: str) -> AppProfile:
         app = await self._apps.find_one(
             {"$or": [{"_id": client_id}, {"test_client_id": client_id}]},
-            {"description": 1, "privacy_url": 1, "tos_url": 1, "scope_reasons": 1, "icon": 1},
+            {
+                "description": 1,
+                "privacy_url": 1,
+                "tos_url": 1,
+                "scope_reasons": 1,
+                "icon": 1,
+                "mini": 1,
+            },
         )
         if not app:
             return AppProfile()
+        # A mini-app's permissions come with it unless its manager made them optional.
+        mini = app.get("mini") or {}
         return AppProfile(
+            required=frozenset(mini.get("scopes") or ()) - set(mini.get("optional_scopes") or ()),
             icon=bool(app.get("icon")),
             description=str(app.get("description") or ""),
             privacy_url=_https(app.get("privacy_url")),
