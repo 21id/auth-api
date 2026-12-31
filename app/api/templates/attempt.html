@@ -28,6 +28,7 @@
   <p class="request-origin">{{ t("request_from") }}<br>
     <strong>{% if origin.device %}{{ origin.device }} · {% endif %}{{ [origin.city, origin.country] | select | join(", ") or t("location_unknown") }}{% if origin.ip %} · {{ origin.ip }}{% endif %}</strong></p>
   <p class="hint">{{ t("push_help") }}</p>
+  {% if telegram_link %}<p class="hint"><a href="{{ telegram_link }}">{{ t("tg_no_message") }}</a></p>{% endif %}
   {{ other_ways() }}
 {% elif is_pending %}
   <h1>{{ t("otp_title") }}</h1>
@@ -42,6 +43,7 @@
     <button type="submit" class="primary">{{ t("continue") }}</button>
   </form>
   {{ countdown(remaining) }}
+  {% if telegram_link %}<p class="hint"><a href="{{ telegram_link }}">{{ t("tg_no_message") }}</a></p>{% endif %}
   {{ other_ways() }}
 {% else %}
   {% if fallbacks %}

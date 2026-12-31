@@ -31,6 +31,7 @@ _USER_FIELDS = {
     "personal_email": 1,
     "phone_number": 1,
     "language": 1,
+    "deletion_locked_at": 1,
 }
 
 
@@ -43,7 +44,7 @@ def user_from_document(doc: dict[str, Any]) -> UserView:
     return UserView(
         id=str(doc["_id"]),
         login=str(doc.get("nickname", "")),
-        is_verified=bool(doc.get("is_verified", False)),
+        is_verified=bool(doc.get("is_verified", False)) and not doc.get("deletion_locked_at"),
         telegram_id=doc.get("telegram_id"),
         name=doc.get("name"),
         surname=doc.get("surname"),

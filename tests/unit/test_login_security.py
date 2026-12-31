@@ -345,7 +345,9 @@ async def test_unknown_and_unverified_get_the_same_page(client: AsyncClient, wor
         )
         assert sent.status_code == 303
         attempt_page = await client.get(sent.headers["location"])
-        pages.append(re.sub(r'class="number">\d+|[0-9a-f]{32}', "", attempt_page.text))
+        pages.append(
+            re.sub(r'class="number">\d+|[0-9a-f]{32}|challenge=\w+', "", attempt_page.text)
+        )
     assert pages[0] == pages[1]
     assert world.publisher.sent == []
 
@@ -418,7 +420,7 @@ async def test_undeliverable_account_looks_like_an_unknown_one(
     async def seen(url: str) -> str:
         page = await client.get(url)
         assert page.status_code == 200
-        return re.sub(r'class="number">\d+|[0-9a-f]{32,}', "", page.text)
+        return re.sub(r'class="number">\d+|[0-9a-f]{32,}|challenge=\w+', "", page.text)
 
     pages = []
     for name in ("ghost", "alice"):

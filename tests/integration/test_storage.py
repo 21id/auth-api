@@ -506,3 +506,19 @@ async def test_application_starts_and_stops_on_real_storage() -> None:
         indexes = await app.state.mongo[name]["auth_attempt"].index_information()
         assert any("expireAfterSeconds" in i for i in indexes.values())
         await app.state.mongo.drop_database(name)
+
+
+async def test_account_locked_for_deletion_is_not_verified(db: Db) -> None:
+    users = MongoUserRepository(db)
+    oid = ObjectId()
+    await db["user"].insert_one(
+        {
+            "_id": oid,
+            "nickname": "leaving",
+            "is_verified": True,
+            "deletion_locked_at": datetime.now(UTC),
+        }
+    )
+    for found in (await users.get_by_login("leaving"), await users.get_by_id(str(oid))):
+        assert found is not None
+        assert not found.is_verified

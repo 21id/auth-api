@@ -8,6 +8,7 @@ UZ_NEW: dict[str, str] = {
     "signin_passkey": "Kiriş kaliti",
     "signin_id_card": "21ID kartasi",
     "signin_telegram": "Telegram, niksiz",
+    "tg_no_message": "Xabar kelmadimi? Botni oçing",
     "sandbox_signin": "Sinov ilovasi · Sinov ma’lumotlarini ulaşadi",
     "sandbox_denied": "Bu sinov ilovasi faqat egasi va taklif qilingan sinovçilarga oçiq.",
     "auth_home_prompt": "Kirmoqçi bölgan ilovangizdan boşlang.",

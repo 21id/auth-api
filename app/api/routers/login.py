@@ -61,6 +61,8 @@ def _mark_asked(request: Request, response: Response, challenge: str) -> None:
     )
 
 
+_TELEGRAM_METHODS = ("tg_push", "otp_telegram")
+
 _FAIL_KEYS = {
     FailReason.WRONG_NUMBER: "failed_wrong_number",
     FailReason.TIMEOUT: "failed_timeout",
@@ -170,6 +172,10 @@ async def attempt_page(
     if attempt.redirect_url:
         return redirect(attempt.redirect_url)
     remaining = max(0, int((attempt.expires_at - datetime.now(UTC)).total_seconds()))
+    telegram_link = ""
+    if view.attempt.status is AttemptStatus.PENDING and attempt.method in _TELEGRAM_METHODS:
+        url = await services.login.request_url(attempt.login_challenge)
+        telegram_link = signin_links(attempt.login_challenge, url)["telegram"]
     return render(
         request,
         "attempt.html",
@@ -182,6 +188,7 @@ async def attempt_page(
         is_locked=attempt.status is AttemptStatus.LOCKED,
         fail_key=_FAIL_KEYS.get(attempt.fail_reason) if attempt.fail_reason else None,
         fallbacks=view.fallbacks,
+        telegram_link=telegram_link,
         remaining=remaining,
         wrong=bool(wrong),
         otp_channel="email" if attempt.method == "otp_email" else "telegram",

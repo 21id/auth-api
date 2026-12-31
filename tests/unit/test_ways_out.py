@@ -184,3 +184,16 @@ async def test_oauth_errors_are_branded_and_never_echo_text(client: AsyncClient)
     assert "Error code: invalid_client" in page.text
     assert "Call this number" not in page.text
     assert "Pay now" not in (await client.get("/auth/error?error=Pay+now")).text
+
+
+@pytest.mark.parametrize("login", ["jdoe", "nobody"])
+async def test_waiting_for_telegram_offers_the_bot_to_everyone(
+    client: AsyncClient, login: str
+) -> None:
+    page = await client.get("/auth/login?login_challenge=lc")
+    sent = await client.post(
+        "/auth/login",
+        data={"login_challenge": "lc", "csrf_token": csrf_of(page.text), "login": login},
+    )
+    waiting = await client.get(sent.headers["location"])
+    assert "/signin?challenge=lc&amp;method=telegram" in waiting.text
