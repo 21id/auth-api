@@ -196,7 +196,9 @@ async def test_only_the_docs_client_token_carries_the_sign_in_time(world: World)
     assert world.hydra.calls[-1][1]["access_token"] is None
     world.consent._docs_client_id = world.hydra.client.id
     await world.consent.accept("cc", [])
-    assert world.hydra.calls[-1][1]["access_token"] == {"auth_time": 1_700_000_000}
+    token = world.hydra.calls[-1][1]["access_token"]
+    assert token["auth_time"] == 1_700_000_000
+    assert len(token["grant"]) == 32
     world.hydra.auth_time = None
     await world.consent.accept("cc", [])
     assert world.hydra.calls[-1][1]["access_token"] is None

@@ -30,8 +30,8 @@ async def test_cli_gets_only_its_own_scopes_even_if_registered_for_more(world: W
     as_client(world, CLI, *ALLOWED, *extra)
     prompt = await world.consent.begin("cc")
     assert isinstance(prompt, ConsentPrompt)
-    assert [s.name for s in prompt.locked] == ["openid", "profile", "apps:manage"]
-    assert [s.name for s in prompt.optional] == ["offline_access"]
+    assert {s.name for s in prompt.locked} == set(ALLOWED)
+    assert not prompt.optional
     await world.consent.accept("cc", [*ALLOWED, *extra])
     call = world.hydra.calls[-1][1]
     assert call["grant_scope"] == ALLOWED
@@ -39,10 +39,10 @@ async def test_cli_gets_only_its_own_scopes_even_if_registered_for_more(world: W
     assert call["remember"] is False
 
 
-async def test_cli_needs_apps_manage_but_not_ongoing_access(world: World) -> None:
+async def test_signing_in_on_a_computer_always_lasts(world: World) -> None:
     as_client(world, CLI, *ALLOWED)
     await world.consent.accept("cc", [])
-    assert world.hydra.calls[-1][1]["grant_scope"] == ["openid", "profile", "apps:manage"]
+    assert world.hydra.calls[-1][1]["grant_scope"] == ALLOWED
 
 
 async def test_cli_consent_page_lists_apps_manage_without_a_checkbox(
@@ -53,8 +53,7 @@ async def test_cli_consent_page_lists_apps_manage_without_a_checkbox(
     assert "Manage your apps" in page.text
     assert "The app needs all of these. To refuse, press Cancel." in page.text
     assert 'value="apps:manage"' not in page.text
-    assert 'value="offline_access"' in page.text
-    assert "checked" not in page.text
+    assert 'value="offline_access"' not in page.text
 
 
 # `as_client` names every client "21ID CLI": copying the name must buy nothing.

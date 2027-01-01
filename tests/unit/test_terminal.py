@@ -1,3 +1,4 @@
+import hashlib
 from dataclasses import replace
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
@@ -72,7 +73,9 @@ async def test_revoked_credential_is_denied(world: World) -> None:
 
 
 async def test_http_requires_bearer_and_redirects_scan(world: World) -> None:
-    settings = Settings(environment="test", terminal_api_token=SecretStr(TOKEN))
+    settings = Settings(
+        environment="test", terminal_api_token=SecretStr(TOKEN), terminal_shared_token=True
+    )
     app = create_app(settings)
     records = AsyncMock()
     app.state.terminal = service(world, records)
@@ -92,6 +95,33 @@ async def test_http_requires_bearer_and_redirects_scan(world: World) -> None:
         redirect = await http.get("/auth/scan", follow_redirects=False)
         assert redirect.status_code == 307
         assert redirect.headers["location"] == f"{settings.portal_origin}/scan"
+
+
+async def test_each_terminal_has_its_token_and_the_shared_one_is_off(world: World) -> None:
+    app = create_app(Settings(environment="test", terminal_api_token=SecretStr(TOKEN)))
+    app.state.terminal = service(world, AsyncMock())
+    token = "21term_" + "a" * 43
+    digest = hashlib.sha256(token.encode()).hexdigest()
+
+    class Terminals:
+        status = "active"
+
+        async def find_one(self, query: dict[str, str], _: dict[str, int]) -> dict[str, str] | None:
+            found = query == {"token_hash": digest, "status": self.status}
+            return {"_id": "t"} if found else None
+
+    app.state.terminals = Terminals()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="https://t") as http:
+
+        async def issue(value: str) -> int:
+            headers = {"Authorization": f"Bearer {value}"}
+            return (await http.post("/auth/terminal/issue", json={}, headers=headers)).status_code
+
+        assert await issue(token) == 200
+        assert await issue(TOKEN) == 403
+        # Revoked in the portal: the record no longer matches "active".
+        digest = "revoked"
+        assert await issue(token) == 403
 
 
 async def test_disabled_without_token(client: AsyncClient) -> None:

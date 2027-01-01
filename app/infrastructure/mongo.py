@@ -1,5 +1,6 @@
 """Mongo adapters. `user` belongs to the bot and is only read; we own `auth_attempt` and `audit`."""
 
+import hashlib
 import logging
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -59,6 +60,26 @@ def user_from_document(doc: dict[str, Any]) -> UserView:
     )
 
 
+class MongoLoginMemory:
+    """When each remembered Hydra session was really signed in."""
+
+    def __init__(self, db: AsyncDatabase[dict[str, Any]]) -> None:
+        self._rows = db["auth_session_time"]
+
+    async def put(self, session: str, auth_time: int) -> None:
+        key = hashlib.sha256(session.encode()).hexdigest()
+        await self._rows.update_one(
+            {"_id": key},
+            {"$set": {"auth_time": auth_time, "at": datetime.now(UTC)}},
+            upsert=True,
+        )
+
+    async def get(self, session: str) -> int | None:
+        key = hashlib.sha256(session.encode()).hexdigest()
+        row = await self._rows.find_one({"_id": key})
+        return row["auth_time"] if row else None
+
+
 class MongoUserRepository:
     def __init__(self, db: AsyncDatabase[dict[str, Any]]) -> None:
         self._users = db["user"]
@@ -76,7 +97,8 @@ class MongoUserRepository:
         doc = await self._users.find_one({"_id": oid}, _USER_FIELDS)
         if not doc:
             return None
-        fields = ("name", "surname", "phone_number")
+        # What the student edited in the portal wins, as in mini-apps.
+        fields = ("name", "surname", "phone_number", "personal_email")
         profile = await self._profiles.find_one({"_id": oid}, list(fields))
         if profile:
             doc.update({k: profile[k] for k in fields if k in profile})
@@ -267,6 +289,7 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, Any]], retention_seconds: i
     records = db["auth_qr"]
     await records.create_index("expires_at", expireAfterSeconds=0)
     await records.create_index("browser", unique=True)
+    await db["auth_session_time"].create_index("at", expireAfterSeconds=31 * 86400)
     await records.create_index("scan", unique=True)
     attempts = db["auth_attempt"]
     await attempts.create_index("created_at", expireAfterSeconds=retention_seconds)

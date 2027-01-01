@@ -86,6 +86,10 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+# Attempts that confirm an action instead of answering a Hydra login request.
+CONFIRM_PREFIX = "confirm:"
+
+
 def hash_binding(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -188,6 +192,10 @@ class LoginService:
         user = await self._users.get_by_id(login.subject) if login.skip else None
         if user and user.is_verified and silent_allowed(login.request_url):
             return SkipRedirect(await self._accept_remembered(challenge, user))
+        # The docs and CLI refuse a sign-in of unknown age, so "continue" is offered to them
+        # only when it is known when the student really signed in; else they sign in again.
+        if user and await self._unknown_age(login):
+            user = None
         return LoginPrompt(login, client_domain(login.request_url, login.client), user)
 
     async def continue_remembered(self, challenge: str) -> str:
@@ -197,7 +205,16 @@ class LoginService:
         user = await self._require_user(login.subject)
         if not user.is_verified:
             raise UserNotVerifiedError
+        if await self._unknown_age(login):
+            raise AttemptStateError
         return await self._accept_remembered(challenge, user)
+
+    async def _unknown_age(self, login: LoginChallenge) -> bool:
+        return bool(
+            self._consent
+            and self._consent.is_first_party(login.client.id)
+            and await self._hydra.remembered_auth_time(login.session) is None
+        )
 
     async def _accept_remembered(self, challenge: str, user: UserView) -> str:
         async with accepting(self._attempts, challenge):
@@ -329,7 +346,9 @@ class LoginService:
         return AttemptView(attempt, fallbacks)
 
     async def submit_code(self, attempt_id: str, binding_token: str | None, code: str) -> Attempt:
-        attempt = await self._owned(attempt_id, binding_token)
+        return await self._try_code(await self._owned(attempt_id, binding_token), code)
+
+    async def _try_code(self, attempt: Attempt, code: str) -> Attempt:
         if not attempt.is_open:
             return attempt
         source = source_of(attempt.context.ip)
@@ -346,6 +365,98 @@ class LoginService:
         if updated.status is spent.status:
             return updated
         return await self._transition(updated)
+
+    async def start_confirmation(
+        self,
+        user_id: str,
+        *,
+        action: str,
+        method_id: str,
+        context: RequestContext,
+        locale: str,
+    ) -> Attempt:
+        """Ask a signed-in student to approve ``action`` in Telegram.
+
+        No Hydra login stands behind it: the portal or CLI that asked is the only one
+        that may use the answer, once.
+        """
+        user = await self._require_user(user_id)
+        method = self._registry.get(method_id)
+        if not user.is_verified or not method.available(user):
+            raise MethodUnavailableError(method_id)
+        await self._limiter.admit_source(source_of(context.ip))
+        started = method.start(
+            StartContext(
+                user=user,
+                login_challenge=CONFIRM_PREFIX + secrets.token_hex(16),
+                client_name=action,
+                client_domain="",
+                context=context,
+                locale=locale or user.language or "",
+                binding_hash="",
+                now=self._clock(),
+                client_id=action,
+            )
+        )
+        attempt = started.attempt
+        await self._reserve(attempt, method, source_of(context.ip))
+        await self._audit.record(
+            "confirm.started",
+            attempt_id=attempt.id,
+            user_id=user.id,
+            method=method.id,
+            client_id=action,
+            **_origin(context),
+        )
+        try:
+            await self._publisher.publish(replace(started.request, action=action))
+        except UpstreamError:
+            logger.exception("could not queue confirmation", extra={"attempt_id": attempt.id})
+            await self._audit_delivery_failure(attempt)
+            raise
+        return attempt
+
+    async def confirmation(self, attempt_id: str, user_id: str, action: str) -> Attempt:
+        """Find the confirmation of exactly this student and action; others do not exist."""
+        attempt = await self._attempts.get(attempt_id)
+        if (
+            attempt is None
+            or not attempt.login_challenge.startswith(CONFIRM_PREFIX)
+            or attempt.user_id != user_id
+            or attempt.client_id != action
+        ):
+            kind = "attempt"
+            raise NotFoundError(kind, attempt_id)
+        expired = attempt.expire_if_due(self._clock())
+        return await self._transition(expired) if expired is not attempt else attempt
+
+    async def confirmation_code(
+        self, attempt_id: str, user_id: str, action: str, code: str
+    ) -> Attempt:
+        return await self._try_code(await self.confirmation(attempt_id, user_id, action), code)
+
+    async def cancel_confirmation(self, attempt_id: str, user_id: str, action: str) -> None:
+        """Withdraw one the student left: it must not block the next one they ask for."""
+        await self._withdraw(await self.confirmation(attempt_id, user_id, action))
+
+    async def consume_confirmation(self, attempt_id: str, user_id: str, action: str) -> Attempt:
+        """Spend an approval. A second use, or one that expired unused, is refused."""
+        attempt = await self.confirmation(attempt_id, user_id, action)
+        if (
+            attempt.status is not AttemptStatus.APPROVED
+            or self._clock() >= attempt.expires_at
+            or not await self._attempts.mark_completed(attempt.id)
+        ):
+            raise AttemptStateError
+        await self._audit.record(
+            "confirm.used",
+            attempt_id=attempt.id,
+            user_id=user_id,
+            method=attempt.method,
+            client_id=action,
+            **_origin(attempt.context),
+        )
+        return attempt
 
     async def apply_bot_result(self, result: BotResult) -> None:
         attempt = await self._attempts.get(result.attempt_id)

@@ -1,5 +1,6 @@
 """Consent orchestration: what the student agrees to share, and cancel."""
 
+import hashlib
 import logging
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -238,8 +239,11 @@ class ConsentService:
             name: replace(spec, locked=True) if name in required else spec
             for name, spec in specs.items()
         }
-        if client.id == self._cli_client_id and "apps:manage" in specs:
-            specs["apps:manage"] = replace(specs["apps:manage"], locked=True)
+        if client.id == self._cli_client_id:
+            # Signing in on a computer lasts: no separate box for ongoing access.
+            for name in ("apps:manage", "offline_access"):
+                if name in specs:
+                    specs[name] = replace(specs[name], locked=True)
         return specs
 
     def _may_remember(self, consent: ConsentChallenge) -> bool:
@@ -310,8 +314,12 @@ class ConsentService:
             ),
             remember=remember,
             remember_for=remember_for if remember else 0,
-            # The docs console and the CLI only act shortly after a real sign-in.
-            access_token_claims={"auth_time": consent.auth_time}
+            # The docs console and the CLI act only for so long after a real sign-in.
+            # `grant` names this sign-in, so that the portal can list and end it.
+            access_token_claims={
+                "auth_time": consent.auth_time,
+                "grant": hashlib.sha256(consent.challenge.encode()).hexdigest()[:32],
+            }
             if first_party and consent.auth_time
             else None,
         )

@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from app.application.hardware import Factor
-from app.application.ports import client_domain
+from app.application.ports import client_domain, proof_page
 from app.domain.attempt import accepting
 from app.domain.errors import BindingError, UserNotVerifiedError
 
@@ -71,6 +71,7 @@ class QRLogin:
     hardware: HardwareRecords | None = None
     attempts: AttemptRepository | None = None
     faces: FaceRecords | None = None
+    first_party: frozenset[str] = frozenset()
 
     async def issue(
         self, challenge: str, browser: str, context: RequestContext
@@ -115,6 +116,9 @@ class QRLogin:
         if not user or not user.is_verified:
             raise UserNotVerifiedError
         method = await verify_approver(record, user, self.hardware, self.faces)
+        # An approval from a phone says nothing about when the student signed in there.
+        if page := await proof_page(self.hydra, record["challenge"], self.first_party):
+            return {"status": "approved", "redirect": page}
         guard = accepting(self.attempts, record["challenge"]) if self.attempts else nullcontext()
         async with guard:
             url = await self.hydra.accept_login(

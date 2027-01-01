@@ -76,6 +76,8 @@ class OutboundRequest:
     client_reviewed: bool = False
     scopes: tuple[dict[str, Any], ...] = ()
     consent_mode: str = "none"
+    # Set for a confirmation in the portal or CLI: the bot asks to approve this action.
+    action: str = ""
 
     def to_payload(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -111,6 +113,8 @@ class OutboundRequest:
         else:
             payload["channel"] = self.channel
             payload["code"] = self.code
+        if self.action:
+            payload["action"] = self.action
         return payload
 
 

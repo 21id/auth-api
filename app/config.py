@@ -55,7 +55,12 @@ class Settings(BaseSettings):
     issuance_portal_token: SecretStr = SecretStr("")
     issuance_admin_ids: str = ""
     hardware_portal_token: SecretStr = SecretStr("")
+    # Portal and CLI confirmations in Telegram; at least 32 bytes, empty disables.
+    confirm_portal_token: SecretStr = SecretStr("")
+    # The one secret all terminals shared: the old booking backend only, and only when
+    # `terminal_shared_token` is on. Terminals use their own tokens from the portal.
     terminal_api_token: SecretStr = SecretStr("")
+    terminal_shared_token: bool = False
     terminal_public_origin: str = "https://auth.21id.uz"
     hardware_reader_token: SecretStr = SecretStr("")
     hardware_vault_url: str = ""

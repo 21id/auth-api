@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -51,6 +51,8 @@ class LoginChallenge:
     requested_scope: tuple[str, ...]
     skip: bool = False
     subject: str = ""
+    # The browser's login session in Hydra.
+    session: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +81,16 @@ class PastConsent:
     granted: frozenset[str]
     answered_at: datetime
     expires_at: datetime
+
+
+async def proof_page(hydra: HydraClient, challenge: str, first_party: frozenset[str]) -> str | None:
+    """Where to send a sign-in of unknown age that is for 21ID's own CLI or docs.
+
+    They act on how old a sign-in is, so the student approves it in Telegram first.
+    """
+    if first_party and (await hydra.get_login(challenge)).client.id in first_party:
+        return "/auth/login?" + urlencode({"login_challenge": challenge})
+    return None
 
 
 def silent_allowed(request_url: str) -> bool:
@@ -125,6 +137,10 @@ class DeviceRequests(Protocol):
 
 class HydraClient(Protocol):
     async def get_login(self, challenge: str) -> LoginChallenge: ...
+
+    async def remembered_auth_time(self, session: str) -> int | None:
+        """When the student really signed in to this Hydra session, if known."""
+        ...
 
     async def accept_login(
         self,

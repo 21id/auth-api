@@ -312,6 +312,22 @@ TEXTS: dict[str, tuple[dict[str, str], dict[str, str]]] = {
             "tg": "Ҳар паёмро пеш аз расонидан маъмур мехонад.",
         },
     ),
+    "messages:images": (
+        {
+            "en": "Add pictures to its messages",
+            "ru": "Добавлять картинки в сообщения",
+            "uz": "Xabarlariga rasm qo'shish",
+            "uz_new": "Xabarlariga rasm qöşiş",
+            "tg": "Илова кардани расм ба паёмҳо",
+        },
+        {
+            "en": "A 21ID administrator grants this to a named app; nobody reviews each picture.",
+            "ru": "Разрешение выдаёт администратор 21ID; каждую картинку никто не проверяет.",
+            "uz": "Ruxsatni 21ID administratori beradi; har bir rasm tekshirilmaydi.",
+            "uz_new": "Ruxsatni 21ID administratori beradi; har bir rasm tekşirilmaydi.",
+            "tg": "Иҷозатро маъмури 21ID медиҳад; ҳар расм тафтиш намешавад.",
+        },
+    ),
     "apps:manage": (
         {
             "en": "Manage your apps",

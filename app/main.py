@@ -18,6 +18,7 @@ from app.api.deps import Services
 from app.api.problems import register_problem_handlers
 from app.api.routers import (
     attempts,
+    confirm,
     consent,
     device,
     device_authorization,
@@ -57,6 +58,7 @@ from app.infrastructure.hydra import HydraAdminClient
 from app.infrastructure.mongo import (
     MongoAttemptRepository,
     MongoAuditLog,
+    MongoLoginMemory,
     MongoUserRepository,
     create_client,
     ensure_indexes,
@@ -105,7 +107,10 @@ def build_services(
     policy = settings.flow_policy
     session_key = settings.session_secret.get_secret_value().encode()
     hydra = HydraAdminClient(
-        http, derive_key(session_key, b"sandbox-subject"), settings.portal_client_id
+        http,
+        derive_key(session_key, b"sandbox-subject"),
+        settings.portal_client_id,
+        MongoLoginMemory(db),
     )
     users = MongoUserRepository(db)
     audit = MongoAuditLog(db)
@@ -168,6 +173,7 @@ def build_services(
         ),
         logout=LogoutService(hydra=hydra),
     )
+    first_party = frozenset({settings.docs_client_id, settings.cli_client_id})
     portal_login = PortalLogin(
         portal_records,
         hydra,
@@ -178,6 +184,7 @@ def build_services(
         remember_for=settings.remember_login_seconds,
         hardware=hardware_records if hardware_service else None,
         face_enabled=settings.face_signin_enabled,
+        first_party=first_party,
     )
     qr_login = QRLogin(
         db["auth_qr"],
@@ -187,6 +194,7 @@ def build_services(
         portal_login.hardware,
         attempts_repo,
         portal_records if settings.face_signin_enabled else None,
+        first_party,
     )
     return services, portal_login, qr_login, hardware_service, secret
 
@@ -248,6 +256,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915
             )
             app.state.portal_login = portal_login
             app.state.qr = qr_login
+            app.state.terminals = db["terminals"]
             app.state.terminal = TerminalLogin(
                 db["auth_qr"],
                 qr_login.users,
@@ -349,6 +358,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:  # noqa: PLR0915
         terminal.router,
         hardware.router,
         issuance_keys.router,
+        confirm.router,
         portal.router,
         scopes.router,
         consent.router,
