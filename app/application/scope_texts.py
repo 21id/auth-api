@@ -227,6 +227,31 @@ TEXTS: dict[str, tuple[dict[str, str], dict[str, str]]] = {
             "tg": "Баҳоҳои миёнаи донишҷӯёни дигар, бе номи онҳо.",
         },
     ),
+    "ai:use": (
+        {
+            "en": "Use AI in this app",
+            "ru": "Использовать ИИ в этом приложении",
+            "uz": "Bu ilovada sun'iy intellektdan foydalanish",
+            "uz_new": "Bu ilovada sun'iy intellektdan foydalaniş",
+            "tg": "Истифодаи зеҳни сунъӣ дар ин барнома",
+        },
+        {
+            "en": "This app uses AI. What you write there is sent to Anthropic.",
+            "ru": "Приложение использует ИИ. То, что вы там пишете, отправляется в Anthropic.",
+            "uz": (
+                "Ilova sun'iy intellektdan foydalanadi. "
+                "U yerda yozganlaringiz Anthropic'ga yuboriladi."
+            ),
+            "uz_new": (
+                "Ilova sun'iy intellektdan foydalanadi. "
+                "U yerda yozganlaringiz Anthropic'ga yuboriladi."
+            ),
+            "tg": (
+                "Барнома аз зеҳни сунъӣ истифода мебарад. "
+                "Он чи шумо дар он менависед, ба Anthropic фиристода мешавад."
+            ),
+        },
+    ),
     "school:students:read": (
         {
             "en": "See study data of all students",
