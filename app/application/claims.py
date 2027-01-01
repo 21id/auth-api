@@ -110,6 +110,7 @@ DEFAULT_CATALOG: dict[str, ScopeSpec] = {
         _builtin("ai:use", sensitive=True),
         _builtin("messages:send", sensitive=True),
         _builtin("messages:moderated", sensitive=True, admin_granted=True),
+        _builtin("messages:images", sensitive=True, admin_granted=True),
         _builtin("apps:manage", sensitive=True),
     )
 }

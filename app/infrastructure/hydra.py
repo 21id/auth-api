@@ -3,7 +3,7 @@
 import hmac
 import time
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 import httpx
 
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 _GONE = frozenset({404, 410})
 # Methods whose sign-in is completed right after the student passes the check.
+# A code or tap just now. A face, card or QR approval proves no fresh sign-in by itself.
 _FRESH_AMR = {"tg_push", "otp_tg", "otp_email"}
 
 
@@ -29,10 +30,21 @@ def _client(data: Mapping[str, Any]) -> ClientInfo:
     )
 
 
+class LoginMemory(Protocol):
+    async def put(self, session: str, auth_time: int) -> None: ...
+
+    async def get(self, session: str) -> int | None: ...
+
+
 class HydraAdminClient:
     def __init__(
-        self, http: httpx.AsyncClient, sandbox_key: bytes, portal_client_id: str = ""
+        self,
+        http: httpx.AsyncClient,
+        sandbox_key: bytes,
+        portal_client_id: str = "",
+        memory: LoginMemory | None = None,
     ) -> None:
+        self._memory = memory
         self._portal_client_id = portal_client_id
         self._http = http
         self._sandbox_key = sandbox_key
@@ -70,7 +82,11 @@ class HydraAdminClient:
             requested_scope=tuple(data.get("requested_scope") or ()),
             skip=bool(data.get("skip")),
             subject=data.get("subject", ""),
+            session=str(data.get("session_id") or ""),
         )
+
+    async def remembered_auth_time(self, session: str) -> int | None:
+        return await self._memory.get(session) if self._memory and session else None
 
     async def accept_login(
         self,
@@ -104,6 +120,11 @@ class HydraAdminClient:
             body["acr"] = acr
         if auth_time is None and _FRESH_AMR.intersection(amr):
             auth_time = int(time.time())
+        if auth_time is None and login.skip:
+            # "Continue as" keeps the time of the sign-in that is being continued.
+            auth_time = await self.remembered_auth_time(login.session)
+        elif auth_time is not None and self._memory and login.session:
+            await self._memory.put(login.session, auth_time)
         if context or auth_time is not None:
             body["context"] = dict(context or {})
             if auth_time is not None:

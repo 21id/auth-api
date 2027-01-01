@@ -1,5 +1,6 @@
 """Private terminal bridge (bearer-protected) and the public scan redirect."""
 
+import hashlib
 import hmac
 from typing import Annotated
 
@@ -30,11 +31,33 @@ class IssueBody(BaseModel):
     user_agent: Annotated[str, Field(max_length=512)] = ""
 
 
+async def own_terminal(request: Request, authorization: str) -> bool:
+    """Accept a paired terminal by its own token; revoking it in the portal ends this too."""
+    terminals = getattr(request.app.state, "terminals", None)
+    scheme, _, token = authorization.partition(" ")
+    if terminals is None or scheme != "Bearer" or not token.startswith("21term_"):
+        return False
+    row = await terminals.find_one(
+        {"token_hash": hashlib.sha256(token.encode()).hexdigest(), "status": "active"},
+        {"_id": 1},
+    )
+    return row is not None
+
+
+def shared(request: Request, authorization: str) -> bool:
+    settings = settings_of(request)
+    secret = settings.terminal_api_token.get_secret_value()
+    return (
+        settings.terminal_shared_token
+        and bool(secret)
+        and hmac.compare_digest(authorization.encode(), b"Bearer " + secret.encode())
+    )
+
+
 async def require_service(  # async: context variables set in a thread would be lost
     request: Request, authorization: Annotated[str, Header(max_length=512)] = ""
 ) -> None:
-    secret = settings_of(request).terminal_api_token.get_secret_value()
-    if not secret or not hmac.compare_digest(authorization.encode(), b"Bearer " + secret.encode()):
+    if not (shared(request, authorization) or await own_terminal(request, authorization)):
         raise BindingError
     # The bridge's own address is not the student's.
     client_var.set((None, None))

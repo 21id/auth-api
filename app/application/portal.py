@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from app.application.hardware import Factor
 from app.application.login import hash_binding
+from app.application.ports import proof_page
 from app.domain.attempt import accepting
 from app.domain.errors import (
     BindingError,
@@ -57,6 +58,8 @@ class PortalLogin:
     remember_for: int = 0
     hardware: HardwareRecords | None = None
     face_enabled: bool = False
+    # OAuth clients that act on how old a sign-in is.
+    first_party: frozenset[str] = frozenset()
 
     async def bind(self, challenge: str, browser: str) -> None:
         await self.records.bind(
@@ -101,6 +104,11 @@ class PortalLogin:
         ):
             await self._face_denied(handoff.subject)
             raise BindingError
+        # Before the challenge is sealed: Telegram signs in on the same request.
+        if handoff.auth_time is None and (
+            page := await proof_page(self.hydra, handoff.challenge, self.first_party)
+        ):
+            return page
         guard = accepting(self.attempts, handoff.challenge) if self.attempts else nullcontext()
         async with guard:
             url = await self.hydra.accept_login(
