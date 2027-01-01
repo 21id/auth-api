@@ -286,6 +286,9 @@ class FakeHydra:
             subject=STUDENT.id if self.skip else "",
         )
 
+    async def remembered_auth_time(self, session: str) -> int | None:
+        return self.auth_time if session else None
+
     async def accept_login(self, challenge: str, **kwargs: Any) -> str:
         if self.fail_accept:
             msg = "hydra"
